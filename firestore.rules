@@ -1,0 +1,180 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Validation Blueprint for PlayerSave ---
+    function isValidSkinId(skin) {
+      return skin is string
+        && skin.size() >= 1
+        && skin.size() <= 24
+        && skin in [
+          'classic',
+          'sporty',
+          'turquoise',
+          'chef',
+          'beach',
+          'ninja',
+          'rich',
+          'astronaut',
+          'bibi'
+        ];
+    }
+
+    function isValidUnlockedSkins(skins) {
+      return skins is list
+        && skins.size() >= 1
+        && skins.size() <= 9
+        && 'classic' in skins
+        && skins.hasOnly([
+          'classic',
+          'sporty',
+          'turquoise',
+          'chef',
+          'beach',
+          'ninja',
+          'rich',
+          'astronaut',
+          'bibi'
+        ])
+        && skins[0] is string;
+    }
+
+    function isValidPlayerSave(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'displayName',
+          'highScore',
+          'coffee',
+          'unlockedSkins',
+          'selectedSkin',
+          'isMuted',
+          'starterShields',
+          'starterMagnets',
+          'magnetLevel',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'displayName',
+          'highScore',
+          'coffee',
+          'unlockedSkins',
+          'selectedSkin',
+          'isMuted',
+          'starterShields',
+          'starterMagnets',
+          'magnetLevel',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() <= 64
+        && data.highScore is int
+        && data.highScore >= 0
+        && data.highScore <= 100000000
+        && data.coffee is int
+        && data.coffee >= 0
+        && data.coffee <= 100000000
+        && isValidUnlockedSkins(data.unlockedSkins)
+        && isValidSkinId(data.selectedSkin)
+        && data.selectedSkin in data.unlockedSkins
+        && data.isMuted is bool
+        && data.starterShields is int
+        && data.starterShields >= 0
+        && data.starterShields <= 999
+        && data.starterMagnets is int
+        && data.starterMagnets >= 0
+        && data.starterMagnets <= 999
+        && data.magnetLevel is int
+        && data.magnetLevel >= 0
+        && data.magnetLevel <= 3
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- /users/{userId}: Private player save (zero PII, owner-only) ---
+    match /users/{userId} {
+      // Never allow collection-wide listing / enumeration
+      allow list: if false;
+
+      // Owner-only single document read (auth checked before ID validation)
+      allow get: if isOwner(userId) && isValidId(userId);
+
+      // Owner-only verified create with strict server timestamps, schema validation, and zero starting cloud coffee
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPlayerSave(incoming(), userId)
+        && incoming().coffee == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-based update: validation wrapper first, immutable ownerId/createdAt/coffee, server updatedAt
+      // `coffee` cannot be modified from the browser — only trusted server/Webhook updates it after payment.
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPlayerSave(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().coffee == existing().coffee
+        && incoming().updatedAt == request.time
+        && (
+          // Action: sync progression (high score, skin unlock/select, mute, starters, nickname)
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'highScore',
+            'unlockedSkins',
+            'selectedSkin',
+            'isMuted',
+            'starterShields',
+            'starterMagnets',
+            'magnetLevel',
+            'updatedAt'
+          ])
+        );
+
+      // Allow owner to delete their own save document if desired
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+    }
+
+    // --- /processedPayments/{sessionId}: Server-only Stripe webhook receipts ---
+    match /processedPayments/{sessionId} {
+      allow read, write: if false;
+    }
+  }
+}

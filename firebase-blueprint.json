@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "PlayerSave": {
+      "title": "PlayerSave",
+      "description": "Private per-user game progression state for Ayalon Run (contains no email or sensitive PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the player owning this save document."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "description": "Publicly non-sensitive display nickname chosen by the player."
+        },
+        "highScore": {
+          "type": "integer",
+          "description": "Player's highest recorded score (0 to 100000000)."
+        },
+        "coffee": {
+          "type": "integer",
+          "description": "Current spendable coffee cup balance (0 to 100000000)."
+        },
+        "unlockedSkins": {
+          "type": "array",
+          "description": "Bounded list (1 to 9 items) of unlocked runner skin IDs."
+        },
+        "selectedSkin": {
+          "type": "string",
+          "enum": [
+            "classic",
+            "sporty",
+            "turquoise",
+            "chef",
+            "beach",
+            "ninja",
+            "rich",
+            "astronaut",
+            "bibi"
+          ],
+          "maxLength": 24,
+          "description": "Currently equipped runner skin ID."
+        },
+        "isMuted": {
+          "type": "boolean",
+          "description": "Whether game audio is muted."
+        },
+        "starterShields": {
+          "type": "integer",
+          "description": "Number of owned starter shields (0 to 999)."
+        },
+        "starterMagnets": {
+          "type": "integer",
+          "description": "Number of owned starter magnets (0 to 999)."
+        },
+        "magnetLevel": {
+          "type": "integer",
+          "description": "Current magnet duration upgrade level (0 to 3)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the save document was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the save document was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "highScore",
+        "coffee",
+        "unlockedSkins",
+        "selectedSkin",
+        "isMuted",
+        "starterShields",
+        "starterMagnets",
+        "magnetLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProcessedPayment": {
+      "title": "ProcessedPayment",
+      "description": "Server-only idempotency receipt written by the Stripe Webhook Cloud Function to prevent duplicate coffee credits.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID credited for the completed Stripe checkout session."
+        },
+        "coffee": {
+          "type": "integer",
+          "description": "Number of coffee cups granted for this payment."
+        },
+        "packId": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Identifier of the purchased coffee pack."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the receipt was recorded."
+        }
+      },
+      "required": [
+        "uid",
+        "coffee",
+        "packId",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "PlayerSave"
+      },
+      "description": "Private player progression document strictly readable and writable only by its authenticated owner (coffee balance is server-managed after payment)."
+    },
+    "/processedPayments/{sessionId}": {
+      "schema": {
+        "$ref": "ProcessedPayment"
+      },
+      "description": "Server-only Stripe receipt ledger inaccessible from client SDKs."
+    }
+  }
+}
