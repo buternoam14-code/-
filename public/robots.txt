@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ayalon-runs-the-game.vercel.app/sitemap.xml
