@@ -305,12 +305,21 @@ export const CoffeeShopTab: React.FC<CoffeeShopTabProps> = ({
         <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-3.5 overflow-y-auto pb-3 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.35)_transparent]">
           {COFFEE_PACKS.map((pack) => {
             const isBusy = buyingId === pack.id;
+            const isPaused = !onBuyPack;
             return (
               <div
                 key={pack.id}
-                className="flex h-full min-h-[180px] flex-col items-center justify-between rounded-2xl border border-slate-300/20 bg-gradient-to-b from-[#132238]/95 to-[#0d1a2c]/95 px-3.5 py-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_14px_rgba(0,0,0,0.32)]"
+                className={`flex h-full min-h-[180px] flex-col items-center justify-between rounded-2xl border px-3.5 py-4 text-center ${
+                  isPaused
+                    ? 'border-slate-500/20 bg-gradient-to-b from-[#1a222f]/90 to-[#121822]/90 opacity-60 grayscale-[70%] shadow-[0_4px_12px_rgba(0,0,0,0.28)]'
+                    : 'border-slate-300/20 bg-gradient-to-b from-[#132238]/95 to-[#0d1a2c]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_6px_14px_rgba(0,0,0,0.32)]'
+                }`}
               >
-                <div className="flex min-h-0 w-full flex-1 items-center justify-center py-1">
+                <div
+                  className={`flex min-h-0 w-full flex-1 items-center justify-center py-1 ${
+                    isPaused ? 'opacity-80 brightness-90' : ''
+                  }`}
+                >
                   {pack.imageUrl ? (
                     <img
                       src={pack.imageUrl}
@@ -322,15 +331,23 @@ export const CoffeeShopTab: React.FC<CoffeeShopTabProps> = ({
                   )}
                 </div>
 
-                <p className="mb-3 shrink-0 font-display text-[19px] font-extrabold leading-tight text-slate-200">
+                <p
+                  className={`mb-3 shrink-0 font-display text-[19px] font-extrabold leading-tight ${
+                    isPaused ? 'text-slate-400' : 'text-slate-200'
+                  }`}
+                >
                   {pack.label}
                 </p>
 
                 <button
                   type="button"
-                  disabled={!onBuyPack || buyingId !== null}
+                  disabled={isPaused || buyingId !== null}
                   onClick={onBuyPack ? () => handleBuy(pack) : undefined}
-                  className="flex h-12 w-full shrink-0 items-center justify-center rounded-xl border border-slate-300/25 bg-gradient-to-b from-[#6c7f96] to-[#526277] font-display text-[20px] font-black text-slate-100/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_0_#364354] cursor-default"
+                  className={`flex h-12 w-full shrink-0 items-center justify-center rounded-xl border font-display text-[20px] font-black ${
+                    isPaused
+                      ? 'border-slate-500/25 bg-gradient-to-b from-[#4c5664] to-[#39414d] text-slate-300/80 shadow-[0_3px_0_#242a33] cursor-default'
+                      : 'border-slate-300/25 bg-gradient-to-b from-[#6c7f96] to-[#526277] text-slate-100/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_0_#364354] cursor-pointer'
+                  }`}
                 >
                   {isBusy ? '...' : <span dir="ltr">{pack.priceLabel}</span>}
                 </button>

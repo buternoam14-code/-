@@ -29,6 +29,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { BibiEventOverlay } from './components/BibiEventOverlay';
 import { CoffeeShopTab } from './components/CoffeeShopTab';
 import { DailyRewardsScreen } from './components/DailyRewardsScreen';
+import { PWAInstallButton } from './components/PWAInstallButton';
 
 type TitleModal = 'none' | 'skins' | 'shop' | 'daily';
 
@@ -534,15 +535,15 @@ function AuthenticatedGame({ user }: { user: User }) {
               <>
                 {/* Top header: Mute circle (left in LTR -> left side) + crisp giant title */}
                 <div className="flex flex-col items-center">
-                  <div className="flex w-full items-center justify-between" dir="ltr">
-                    <div className="flex items-center gap-2">
+                  <div className="flex w-full items-center justify-between gap-2" dir="ltr">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <button
                         type="button"
                         onClick={handleMuteToggle}
                         aria-label={hud.muted ? 'הפעל צליל' : 'השתק צליל'}
-                        className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#24324d]/78 text-white border border-white/30 backdrop-blur-xs shadow-lg transition-transform active:scale-90 hover:brightness-110 cursor-pointer"
+                        className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#24324d]/78 text-white border border-white/30 backdrop-blur-xs shadow-lg transition-transform active:scale-90 hover:brightness-110 cursor-pointer"
                       >
-                        {hud.muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                        {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                       </button>
                       <button
                         type="button"
@@ -551,23 +552,100 @@ function AuthenticatedGame({ user }: { user: User }) {
                         }}
                         aria-label="התנתק"
                         title={user.displayName || user.email || 'התנתק'}
-                        className="pointer-events-auto flex h-11 items-center gap-1.5 rounded-full bg-[#24324d]/78 px-3 text-white border border-white/25 backdrop-blur-xs shadow-lg transition-transform active:scale-90 hover:brightness-110 cursor-pointer"
+                        className="pointer-events-auto flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-[#24324d]/78 px-2.5 text-white border border-white/25 backdrop-blur-xs shadow-lg transition-transform active:scale-90 hover:brightness-110 cursor-pointer"
                       >
-                        <LogOut className="h-4 w-4 text-slate-200 shrink-0" />
-                        <span className="max-w-[78px] truncate font-display text-xs font-bold text-slate-100">
+                        <LogOut className="h-3.5 w-3.5 text-slate-200 shrink-0" />
+                        <span className="max-w-[54px] sm:max-w-[78px] truncate font-display text-xs font-bold text-slate-100">
                           {user.displayName || 'יציאה'}
                         </span>
                       </button>
                     </div>
 
-                    <div
-                      dir="rtl"
-                      className="flex items-center gap-1.5 rounded-full bg-[#1f2940]/78 px-3 py-1.5 text-amber-200 border border-amber-300/30 backdrop-blur-xs shadow-lg"
-                    >
-                      <Coffee className="h-4 w-4 text-amber-300" aria-hidden="true" />
-                      <span className="font-display text-sm font-extrabold tabular-nums">
-                        {hud.totalCoffees.toLocaleString('he-IL')}
-                      </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <PWAInstallButton />
+                      <div
+                        dir="rtl"
+                        className="relative flex h-9 items-center gap-2 overflow-hidden rounded-full border border-[#d6bf72]/70 bg-gradient-to-b from-[#1f2c44]/95 to-[#121c2e]/95 pl-3.5 pr-2.5 shadow-[0_4px_12px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)] whitespace-nowrap"
+                      >
+                        {/* Glossy top sheen matching mockup */}
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 top-0 h-[48%] rounded-b-[100%] bg-gradient-to-b from-white/14 to-white/[0.03]"
+                        />
+
+                        {/* Illustrated steaming takeout coffee cup with bean emblem */}
+                        <svg
+                          viewBox="0 0 40 44"
+                          className="relative z-10 h-7 w-auto shrink-0"
+                          aria-hidden="true"
+                        >
+                          <defs>
+                            <radialGradient id="home-cup-glow" cx="50%" cy="54%" r="48%">
+                              <stop offset="0%" stopColor="#ffd770" stopOpacity="0.48" />
+                              <stop offset="100%" stopColor="#ffd770" stopOpacity="0" />
+                            </radialGradient>
+                          </defs>
+                          {/* Soft warm halo */}
+                          <circle cx="20" cy="24" r="18" fill="url(#home-cup-glow)" />
+                          {/* Three wavy golden steam wisps */}
+                          <path
+                            d="M 14.5 11.5 C 13.5 9.5 16 8.3 14.7 6"
+                            fill="none"
+                            stroke="#f6e38c"
+                            strokeWidth="1.65"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M 20 10.8 C 19 8.8 21.5 7.4 20.2 5"
+                            fill="none"
+                            stroke="#f6e38c"
+                            strokeWidth="1.65"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M 25.5 11.5 C 24.5 9.5 27 8.3 25.7 6"
+                            fill="none"
+                            stroke="#f6e38c"
+                            strokeWidth="1.65"
+                            strokeLinecap="round"
+                          />
+                          {/* Soft contact shadow under cup */}
+                          <ellipse cx="20" cy="39.2" rx="9" ry="1.9" fill="#060a14" opacity="0.58" />
+                          {/* Cream tapered paper cup body */}
+                          <path d="M 11.5 19 L 28.5 19 L 26.2 38.2 L 13.8 38.2 Z" fill="#faf4e8" />
+                          {/* Right-side body shading */}
+                          <path d="M 22.8 19 L 28.5 19 L 26.2 38.2 L 22 38.2 Z" fill="#dfd2be" />
+                          {/* Top shadow band under lid rim */}
+                          <path d="M 11.5 19 L 28.5 19 L 28.1 21.4 L 11.9 21.4 Z" fill="#c7b69d" opacity="0.55" />
+                          {/* Kraft cardboard sleeve */}
+                          <path d="M 12.1 23.6 L 27.9 23.6 L 26.9 33.4 L 13.1 33.4 Z" fill="#b48152" />
+                          <path d="M 22.5 23.6 L 27.9 23.6 L 26.9 33.4 L 21.8 33.4 Z" fill="#92633a" />
+                          {/* Tiny sleeve top/bottom highlight lines */}
+                          <path d="M 12.1 23.8 L 27.9 23.8" stroke="#d9b086" strokeWidth="0.6" opacity="0.6" />
+                          <path d="M 13.1 33.2 L 26.9 33.2" stroke="#6b4423" strokeWidth="0.6" opacity="0.6" />
+                          {/* Coffee bean emblem on sleeve */}
+                          <ellipse cx="20" cy="28.5" rx="2.7" ry="3.5" fill="#5e3619" />
+                          <path
+                            d="M 20.3 25.4 C 19.1 27.2 21.1 29.4 19.7 31.6"
+                            fill="none"
+                            stroke="#c99666"
+                            strokeWidth="0.9"
+                            strokeLinecap="round"
+                          />
+                          {/* White lid dome */}
+                          <path d="M 11.5 16.5 L 12.7 13.2 L 27.3 13.2 L 28.5 16.5 Z" fill="#ffffff" />
+                          <path d="M 23.2 13.2 L 27.3 13.2 L 28.5 16.5 L 23.2 16.5 Z" fill="#e5dfd6" />
+                          {/* Sip hole on right side of lid */}
+                          <ellipse cx="24.2" cy="14.7" rx="1.6" ry="0.9" fill="#6b4a33" />
+                          {/* Flat lid rim overhang */}
+                          <rect x="9.5" y="16.3" width="21" height="2.8" rx="1.4" fill="#ffffff" />
+                          <path d="M 9.6 18.2 C 13 19.2 27 19.2 30.4 18.2" fill="none" stroke="#c4bab0" strokeWidth="0.9" />
+                        </svg>
+
+                        <span className="relative z-10 font-display text-[15px] font-black leading-none tracking-tight tabular-nums text-[#fce47c] drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]">
+                          {hud.totalCoffees.toLocaleString('he-IL')}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
