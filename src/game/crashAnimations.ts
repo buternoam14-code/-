@@ -141,8 +141,9 @@ export class CrashAnimator {
         playerRig.shadow.visible = false;
         break;
       }
-      case 'car': {
-        // Bounce off police car hood with slight side tilt & soft rebound
+      case 'car':
+      case 'taxi': {
+        // Bounce off car/taxi hood with slight side tilt & soft rebound
         const arc = Math.sin(t * Math.PI) * 1.25;
         playerGroup.position.z = this.startPos.z + easeOut * 1.35;
         playerGroup.position.x = this.startPos.x + this.sideDir * easeOut * 0.35;
@@ -156,8 +157,9 @@ export class CrashAnimator {
         break;
       }
       case 'truck':
-      case 'bus': {
-        // Heavy knockback off large vehicle (construction truck or Israeli bus) with dramatic side roll
+      case 'bus':
+      case 'minibus': {
+        // Heavy knockback off large vehicle (truck, Israeli bus or minibus) with dramatic side roll
         const arc = Math.sin(t * Math.PI) * (this.type === 'bus' ? 1.75 : 1.55);
         playerGroup.position.z = this.startPos.z + easeOut * (this.type === 'bus' ? 1.95 : 1.75);
         playerGroup.position.x = this.startPos.x + this.sideDir * easeOut * (this.type === 'bus' ? 0.65 : 0.55);

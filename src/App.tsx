@@ -30,6 +30,7 @@ import { BibiEventOverlay } from './components/BibiEventOverlay';
 import { CoffeeShopTab } from './components/CoffeeShopTab';
 import { DailyRewardsScreen } from './components/DailyRewardsScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { LoadingScreen } from './components/LoadingScreen';
 
 type TitleModal = 'none' | 'skins' | 'shop' | 'daily';
 
@@ -1054,6 +1055,11 @@ function AuthenticatedGame({ user }: { user: User }) {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [showLoading, setShowLoading] = useState(true);
+
+  const handleLoadingFinished = useCallback(() => {
+    setShowLoading(false);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -1063,8 +1069,9 @@ export default function App() {
     return unsubscribe;
   }, []);
 
+  let content: React.ReactNode;
   if (!authReady) {
-    return (
+    content = (
       <div
         dir="rtl"
         className="flex h-[100dvh] w-full items-center justify-center bg-[#131f3b] text-white"
@@ -1075,11 +1082,16 @@ export default function App() {
         </div>
       </div>
     );
+  } else if (!user) {
+    content = <AuthScreen onAuthSuccess={setUser} />;
+  } else {
+    content = <AuthenticatedGame user={user} />;
   }
 
-  if (!user) {
-    return <AuthScreen onAuthSuccess={setUser} />;
-  }
-
-  return <AuthenticatedGame user={user} />;
+  return (
+    <>
+      {content}
+      {showLoading && <LoadingScreen onFinished={handleLoadingFinished} />}
+    </>
+  );
 }

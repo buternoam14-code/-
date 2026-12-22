@@ -10,7 +10,9 @@ export type ObstacleType =
   | 'pothole'   // בור בכביש — קפיצה
   | 'truck'     // משאית עבודות — מעבר נתיב
   | 'highGate'  // מחסום גבוה — החלקה
-  | 'bus';      // אוטובוס ישראלי בנת"צ — מעבר נתיב בלבד
+  | 'bus'       // אוטובוס ישראלי בנת"צ — מעבר נתיב בלבד
+  | 'minibus'   // מיניבוס ישראלי בנת"צ — מעבר נתיב בלבד
+  | 'taxi';     // מונית ישראלית — קפיצה מעליה
 
 export type DodgeMode = 'jump' | 'slide' | 'lane';
 
@@ -23,6 +25,8 @@ export const OBSTACLE_RULES: Record<ObstacleType, DodgeMode> = {
   pothole: 'jump',
   highGate: 'slide',
   bus: 'lane',
+  minibus: 'lane',
+  taxi: 'jump',
 };
 
 export interface ObstacleHitSpec {

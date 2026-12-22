@@ -1,7 +1,12 @@
 import * as THREE from 'three';
+import {
+  BUS_LANE_ALLOWED as TRANSIT_BUS_LANE_ALLOWED,
+  BUS_LANE_INDEX as TRANSIT_BUS_LANE_INDEX,
+  pickTransitVehicle,
+} from './transitSpawner';
 
 /** אינדקס נתיב התחבורה הציבורית (3 = הנתיב הימני הרביעי מתוך 0,1,2,3) */
-export const BUS_LANE_INDEX = 3;
+export const BUS_LANE_INDEX = TRANSIT_BUS_LANE_INDEX;
 
 export type GameObstacleType =
   | 'car'
@@ -11,16 +16,14 @@ export type GameObstacleType =
   | 'pothole'
   | 'truck'
   | 'highGate'
-  | 'bus';
+  | 'bus'
+  | 'minibus'
+  | 'taxi';
 
-/** המכשולים שמותרים בנתיב התחבורה (נת"צ) בלבד */
-export const BUS_LANE_ALLOWED: readonly GameObstacleType[] = [
-  'bus',
-  'pothole',
-  'cones',
-];
+/** המכשולים שמותרים בנתיב התחבורה (נת"צ) בלבד — ללא בור וללא קונוסים */
+export const BUS_LANE_ALLOWED: readonly GameObstacleType[] = TRANSIT_BUS_LANE_ALLOWED;
 
-/** המכשולים שמותרים בנתיבים הרגילים (0, 1, 2 — ללא אוטובוס) */
+/** המכשולים שמותרים בנתיבים הרגילים (0, 1, 2 — ללא אוטובוס, מיניבוס ומונית) */
 export const REGULAR_LANE_ALLOWED: readonly GameObstacleType[] = [
   'car',
   'barrier',
@@ -33,8 +36,8 @@ export const REGULAR_LANE_ALLOWED: readonly GameObstacleType[] = [
 
 /**
  * בודק אם מכשול מותר בנתיב:
- * - בנתיב הנת"צ (3): רק אוטובוס, בור וקונוסים.
- * - בשאר הנתיבים (0, 1, 2): הכל חוץ מאוטובוס.
+ * - בנתיב הנת"צ (3): רק אוטובוס, מיניבוס ומונית.
+ * - בשאר הנתיבים (0, 1, 2): הכל חוץ מאוטובוס, מיניבוס ומונית (כולל בור וקונוסים).
  */
 export function canSpawnObstacleInLane(
   type: GameObstacleType,
@@ -43,17 +46,14 @@ export function canSpawnObstacleInLane(
   if (laneIndex === BUS_LANE_INDEX) {
     return BUS_LANE_ALLOWED.includes(type);
   }
-  return type !== 'bus';
+  return type !== 'bus' && type !== 'minibus' && type !== 'taxi';
 }
 
 /** בוחר מכשול אקראי תקין לפי הנתיב */
 export function pickObstacleForLane(laneIndex: number): GameObstacleType {
   if (laneIndex === BUS_LANE_INDEX) {
-    // 50% אוטובוס, 25% בור, 25% קונוסים
-    const r = Math.random();
-    if (r < 0.5) return 'bus';
-    if (r < 0.75) return 'pothole';
-    return 'cones';
+    // 40% אוטובוס, 35% מיניבוס, 25% מונית
+    return pickTransitVehicle();
   }
   return REGULAR_LANE_ALLOWED[
     Math.floor(Math.random() * REGULAR_LANE_ALLOWED.length)

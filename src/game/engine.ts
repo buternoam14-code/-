@@ -11,8 +11,6 @@ import {
   createPoliceOfficerChaser,
   createPowerUpMesh,
   createSharedAssets,
-  createStreetLamp,
-  createTelAvivBuilding,
   createWallBarrier,
   PoliceCarHandle,
   SharedModelAssets,
@@ -49,7 +47,6 @@ import {
   GamePhase,
   HudSnapshot,
   LANE_POSITIONS,
-  LANE_WIDTH,
   PLAYER_BASE_Y,
   POLICE_CAR_HEIGHT,
   PowerUpType,
@@ -63,12 +60,20 @@ import {
   BUS_LANE_INDEX,
   canSpawnObstacleInLane,
   checkBusCollision,
-  createBusLaneStrip,
   createIsraeliBusMesh,
   pickObstacleForLane,
   updateBusDestinationSign,
-  updateBusLaneStrip,
 } from '../busLane';
+import { AyalonEnvironment, SIDEWALK_HEIGHT } from '../ayalonEnvironment';
+import { checkTransitVehicleCollision, createMinibusMesh } from '../minibus';
+import { checkTaxiCollision, createTaxiMesh, TAXI_JUMP_CLEAR_HEIGHT } from '../taxi';
+import {
+  BUS_LANE_WAVE_SPAWN_CHANCE,
+  BusLaneTrafficTimer,
+  MIN_TRANSIT_GAP_Z,
+  pickTransitVehicle,
+} from '../transitSpawner';
+import { AmbientLifeManager } from '../ambientLife';
 
 import {
   checkObstacleHit,
@@ -86,7 +91,7 @@ import {
 import { CrashAnimator } from './crashAnimations';
 import { GameEffects } from './gameEffects';
 
-type ObstacleKind = 'police' | 'gantry' | 'wall' | 'cones' | 'pothole' | 'truck' | 'highGate' | 'bus';
+type ObstacleKind = 'police' | 'gantry' | 'wall' | 'cones' | 'pothole' | 'truck' | 'highGate' | 'bus' | 'minibus' | 'taxi';
 
 function mapTypeToKind(type: ObstacleType): ObstacleKind {
   if (type === 'car') return 'police';
@@ -173,8 +178,8 @@ export class AyalonRunnerEngine {
 
   private playerRig: CharacterRig;
   private soldierRig: CharacterRig;
-  private roadMesh!: THREE.Mesh;
-  private busLaneStrip!: THREE.Group;
+  private ayalonEnv!: AyalonEnvironment;
+  private ambientLife!: AmbientLifeManager;
 
   // Pre-allocated object pools (ZERO allocations during gameplay!)
   private policePool: PooledObstacle[] = [];
@@ -185,11 +190,14 @@ export class AyalonRunnerEngine {
   private truckPool: PooledObstacle[] = [];
   private highGatePool: PooledObstacle[] = [];
   private busPool: PooledObstacle[] = [];
+  private minibusPool: PooledObstacle[] = [];
+  private taxiPool: PooledObstacle[] = [];
   private allObstaclePools: PooledObstacle[][] = [];
   private newObstacleAssets!: NewObstacleAssets;
   private coffeePool: PooledCoffee[] = [];
   private goldenCoffeePool: PooledGoldenCoffee[] = [];
   private readonly goldenSpawner = new GoldenCoffeeSpawner();
+  private readonly busLaneTimer = new BusLaneTrafficTimer();
   private powerUpPool: PooledPowerUp[] = [];
   private particlePool: PooledParticle[] = [];
   private particleGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
@@ -553,17 +561,9 @@ export class AyalonRunnerEngine {
   };
 
   private setupLighting(): void {
-    // Rich warm golden-sunset sky bounce + cool twilight ground shadow
-    const hemi = new THREE.HemisphereLight('#ffd5a8', '#3c3354', 1.25);
-    this.scene.add(hemi);
-
-    // Golden sunset key light angled gently from ahead/above
-    const sun = new THREE.DirectionalLight('#ffb973', 1.35);
-    sun.position.set(10, 18, -32);
-    this.scene.add(sun);
-
-    // Soft cool-blue rim/fill from behind camera so runner's back & police vest stay crisp
-    const fill = new THREE.DirectionalLight('#cfe2ff', 0.85);
+    // Soft cool-blue rim/fill from behind camera so runner's back & police vest stay crisp.
+    // Main warm sunset hemisphere + directional sun are provided inside AyalonEnvironment.
+    const fill = new THREE.DirectionalLight('#cfe2ff', 0.65);
     fill.position.set(-10, 16, 24);
     this.scene.add(fill);
   }
@@ -577,87 +577,16 @@ export class AyalonRunnerEngine {
     skyBackdrop.position.set(0, 62, -172);
     this.scene.add(skyBackdrop);
 
-    // Subtle dusk ground plane beneath road & sidewalks
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(260, 280),
-      new THREE.MeshLambertMaterial({ color: '#5c4b47' }),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.08, -82);
-    this.scene.add(ground);
+    // 4-lane Low-Poly Ayalon highway with yellow נת"צ lane, raised tiled sidewalks,
+    // guardrails, street lamps, palms, bushes, trash bins, Israeli stilt buildings & clouds
+    this.ayalonEnv = new AyalonEnvironment(this.scene);
 
-    const roadMat = new THREE.MeshLambertMaterial({ map: this.textures.road });
-    this.roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, 230), roadMat);
-    this.roadMesh.rotation.x = -Math.PI / 2;
-    this.roadMesh.position.set(0, 0, -82);
-    this.scene.add(this.roadMesh);
-
-    // Public transit lane (נת"צ) bright yellow markings and repeating decals on rightmost lane (index 2)
-    this.busLaneStrip = createBusLaneStrip(LANE_POSITIONS[BUS_LANE_INDEX], LANE_WIDTH, 230);
-    this.scene.add(this.busLaneStrip);
-
-    // Sleek metallic highway guardrails + warm stone sidewalks
-    const railSteelMat = new THREE.MeshLambertMaterial({ color: '#94a3b8' });
-    const railDarkMat = new THREE.MeshLambertMaterial({ color: '#475569' });
-    const wallBaseMat = new THREE.MeshLambertMaterial({ color: '#6b6460' });
-    const walkMat = new THREE.MeshLambertMaterial({ color: '#8f7d6a' });
-
-    for (const side of [-1, 1]) {
-      const bx = side * (ROAD_WIDTH / 2 + 0.55);
-      // Low concrete curb skirt
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.36, 230), wallBaseMat);
-      curb.position.set(bx, 0.18, -82);
-      this.scene.add(curb);
-
-      // Dual W-beam style metallic guardrails
-      const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 230), railSteelMat);
-      railTop.position.set(bx - side * 0.22, 0.88, -82);
-      this.scene.add(railTop);
-
-      const railGroove = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.08, 230), railDarkMat);
-      railGroove.position.set(bx - side * 0.22, 0.88, -82);
-      this.scene.add(railGroove);
-
-      // Sidewalk terrace
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.26, 230), walkMat);
-      walk.position.set(side * (ROAD_WIDTH / 2 + 4.2), 0.08, -82);
-      this.scene.add(walk);
-    }
-
-    const buildingLightMat = new THREE.MeshLambertMaterial({ map: this.textures.buildingLight });
-    const buildingWarmMat = new THREE.MeshLambertMaterial({ map: this.textures.buildingWarm });
-
-    for (let z = 12; z >= -142; z -= 22) {
-      // Guardrail vertical support posts scrolling with highway
-      for (const side of [-1, 1]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 0.14), railDarkMat);
-        post.position.set(side * (ROAD_WIDTH / 2 + 0.36), 0.45, z - 5);
-        this.scene.add(post);
-        this.scenery.push({ mesh: post, z: post.position.z });
-      }
-
-      if (Math.abs(z - 12) % 44 === 0) {
-        for (const side of [-1, 1]) {
-          const lamp = createStreetLamp();
-          lamp.position.set(side * (ROAD_WIDTH / 2 + 0.95), 0, z - 10);
-          if (side === 1) lamp.rotation.y = Math.PI;
-          this.scene.add(lamp);
-          this.scenery.push({ mesh: lamp, z: lamp.position.z });
-        }
-      }
-
-      // Authentic Tel Aviv apartment buildings with rooftop solar water heaters (דוד שמש)
-      for (const side of [-1, 1]) {
-        const bw = 11.5 + Math.random() * 3.5;
-        const bd = 12 + Math.random() * 3;
-        const bh = 13 + Math.random() * 11;
-        const mat = (Math.floor(Math.abs(z)) + (side > 0 ? 1 : 0)) % 2 === 0 ? buildingLightMat : buildingWarmMat;
-        const b = createTelAvivBuilding(mat, bw, bh, bd);
-        b.position.set(side * (ROAD_WIDTH / 2 + 12.6 + Math.random() * 1.5), 0, z);
-        this.scene.add(b);
-        this.scenery.push({ mesh: b, z: b.position.z });
-      }
-    }
+    // Ambient Tel Aviv street cat on right sidewalk and flock of 8 pigeons above highway (purely visual)
+    this.ambientLife = new AmbientLifeManager(this.scene, {
+      rightSidewalkX: ROAD_WIDTH / 2 + 2.2,
+      sidewalkY: SIDEWALK_HEIGHT,
+      roadLength: 120,
+    });
 
     // Distant twilight Tel Aviv skyline silhouettes framing the glowing sunset
     const skylineSpecs: Array<[number, number, number, number, number]> = [
@@ -853,6 +782,48 @@ export class AyalonRunnerEngine {
       });
     }
 
+    // Pool Israeli green-and-white minibuses (נת"צ lane only — lane change only, cannot jump/slide!)
+    for (let i = 0; i < 6; i++) {
+      const mesh = createMinibusMesh();
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.minibusPool.push({
+        active: false,
+        kind: 'minibus',
+        dodgeMode: OBSTACLE_RULES.minibus,
+        mesh,
+        lane: BUS_LANE_INDEX,
+        z: 999,
+        halfW: 1.08,
+        halfD: 2.75,
+        height: 2.65,
+        clearHeight: 0,
+        clearanceBottom: 0,
+        hit: false,
+      });
+    }
+
+    // Pool Israeli white sedan taxis (נת"צ lane only — jumpable over TAXI_JUMP_CLEAR_HEIGHT!)
+    for (let i = 0; i < 8; i++) {
+      const mesh = createTaxiMesh();
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.taxiPool.push({
+        active: false,
+        kind: 'taxi',
+        dodgeMode: OBSTACLE_RULES.taxi,
+        mesh,
+        lane: BUS_LANE_INDEX,
+        z: 999,
+        halfW: 1.0,
+        halfD: 2.18,
+        height: 1.56,
+        clearHeight: TAXI_JUMP_CLEAR_HEIGHT,
+        clearanceBottom: 0,
+        hit: false,
+      });
+    }
+
     this.allObstaclePools = [
       this.policePool,
       this.gantryPool,
@@ -862,6 +833,8 @@ export class AyalonRunnerEngine {
       this.truckPool,
       this.highGatePool,
       this.busPool,
+      this.minibusPool,
+      this.taxiPool,
     ];
 
     // Pool coffee cups
@@ -943,6 +916,10 @@ export class AyalonRunnerEngine {
         return this.highGatePool;
       case 'bus':
         return this.busPool;
+      case 'minibus':
+        return this.minibusPool;
+      case 'taxi':
+        return this.taxiPool;
     }
   }
 
@@ -1099,37 +1076,63 @@ export class AyalonRunnerEngine {
     return { blocked, openLane, z };
   }
 
+  private getMinActiveBusLaneZ(): number | null {
+    let minZ: number | null = null;
+    const pools = [this.busPool, this.minibusPool, this.taxiPool];
+    for (const pool of pools) {
+      for (const item of pool) {
+        if (item.active && item.lane === BUS_LANE_INDEX) {
+          if (minZ === null || item.z < minZ) {
+            minZ = item.z;
+          }
+        }
+      }
+    }
+    return minZ;
+  }
+
+  private canSpawnInBusLaneAt(z: number): boolean {
+    const pools = [this.busPool, this.minibusPool, this.taxiPool];
+    for (const pool of pools) {
+      for (const item of pool) {
+        if (item.active && item.lane === BUS_LANE_INDEX && Math.abs(item.z - z) < MIN_TRANSIT_GAP_Z) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   private spawnWave(proposedZ: number): number {
     this.waveCount++;
 
     // Estimate the run timestamp when the player will reach this wave so even pre-spawned waves stay fair.
     const estimatedTime = this.runTime + Math.max(0, -proposedZ) / Math.max(this.speed, 1);
 
-    // Rule 4: Calm first 5 seconds with 1 obstacle per wave, then ramp up smoothly across 4 lanes (max 3 blocked).
+    // Rule 4: Calm first 5 seconds with 1 regular obstacle per wave, then up to 2 across regular lanes (0, 1, 2).
     let obstacleCount = 1;
     if (estimatedTime >= 5) {
       const progress = Math.min(1, (estimatedTime - 5) / 50);
       const r = Math.random();
-      if (r < progress * 0.42) {
-        obstacleCount = 3;
-      } else if (r < 0.35 + progress * 0.5) {
+      if (r < 0.35 + progress * 0.5) {
         obstacleCount = 2;
       }
     }
 
-    // Pick the intended open lane across all 4 lanes (0, 1, 2, 3); soften extreme outer-to-outer zigzags.
-    let candidateOpen = this.waveCount === 1 ? 1 : Math.floor(Math.random() * LANE_POSITIONS.length);
+    // Keep at least one regular lane (0, 1, 2) open even while lane 3 (נת"צ) runs dense transit traffic.
+    let candidateOpen = this.waveCount === 1 ? 1 : Math.floor(Math.random() * 3);
     if (
       this.waveCount > 1 &&
       this.lastOpenLane !== null &&
-      Math.abs(candidateOpen - this.lastOpenLane) >= 3 &&
-      Math.random() < 0.55
+      this.lastOpenLane < 3 &&
+      Math.abs(candidateOpen - this.lastOpenLane) >= 2 &&
+      Math.random() < 0.45
     ) {
-      candidateOpen = this.lastOpenLane < 2 ? 1 : 2;
+      candidateOpen = 1;
     }
 
-    const otherLanes = [0, 1, 2, 3].filter((l) => l !== candidateOpen).sort(() => Math.random() - 0.5);
-    const rawBlocked: Array<{ lane: number; kind: ObstacleKind }> = otherLanes
+    const otherRegularLanes = [0, 1, 2].filter((l) => l !== candidateOpen).sort(() => Math.random() - 0.5);
+    const rawBlocked: Array<{ lane: number; kind: ObstacleKind }> = otherRegularLanes
       .slice(0, obstacleCount)
       .map((lane) => ({ lane, kind: this.pickObstacleKindForLane(lane) }));
 
@@ -1139,6 +1142,11 @@ export class AyalonRunnerEngine {
 
     for (const item of blocked) {
       this.activateObstacle(item.kind, item.lane, z);
+    }
+
+    // Public transit lane (נת"צ, index 3): 95% wave chance, transit vehicles only (40/35/25), >= 16m gap.
+    if (Math.random() < BUS_LANE_WAVE_SPAWN_CHANCE && this.canSpawnInBusLaneAt(z)) {
+      this.activateObstacle(mapTypeToKind(pickTransitVehicle()), BUS_LANE_INDEX, z);
     }
 
     // Rule 5: Coffee rows always guide cleanly through the open lane, never straight into an obstacle.
@@ -1223,6 +1231,8 @@ export class AyalonRunnerEngine {
     this.lastWaveZ = null;
     this.nextPowerUpTime = this.randomPowerUpInterval();
     this.goldenSpawner.reset();
+    this.busLaneTimer.reset();
+    this.ambientLife.reset();
 
     // Seed calm, single-obstacle opening waves guided by coffee rows in the open lane.
     this.spawnZ = -24;
@@ -1265,6 +1275,8 @@ export class AyalonRunnerEngine {
     this.stumbleTimer = 0;
     this.crashAnim.reset(this.playerRig, this.soldierRig);
     this.fx.clear();
+    this.busLaneTimer.reset();
+    this.ambientLife.reset();
     this.applySkinVisuals(this.activeSkin);
     this.playerX = LANE_POSITIONS[1];
     this.playerY = PLAYER_BASE_Y;
@@ -2250,7 +2262,7 @@ export class AyalonRunnerEngine {
 
   private updateCamera(dt: number, snap = false): void {
     const aspect = this.camera.aspect;
-    const portraitPull = aspect < 0.65 ? 3.2 : aspect < 0.9 ? 1.9 : 0.75;
+    const portraitPull = aspect < 0.65 ? 4.2 : aspect < 0.9 ? 2.6 : 1.0;
 
     if (this.previewMode) {
       const halfFovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
@@ -2340,6 +2352,30 @@ export class AyalonRunnerEngine {
             )
           ) {
             if (this.handleObstacleHit(o, false)) return true;
+          }
+        } else if (o.kind === 'minibus') {
+          if (
+            !o.hit &&
+            checkTransitVehicleCollision(this.playerX, 0, {
+              x: laneX,
+              z: o.z,
+              halfWidth: o.halfW,
+              halfLength: o.halfD,
+            })
+          ) {
+            if (this.handleObstacleHit(o, false)) return true;
+          }
+        } else if (o.kind === 'taxi') {
+          if (
+            !o.hit &&
+            checkTaxiCollision(this.playerX, playerBottom, 0, {
+              x: laneX,
+              z: o.z,
+              halfWidth: o.halfW,
+              halfLength: o.halfD,
+            })
+          ) {
+            if (this.handleObstacleHit(o, Math.abs(this.playerX - laneX) > 0.72)) return true;
           }
         } else if (checkObstacleHit(o, laneX, playerState)) {
           const dx = Math.abs(this.playerX - laneX);
@@ -2442,8 +2478,8 @@ export class AyalonRunnerEngine {
         : 0;
     const effectiveSpeed = baseSpeed;
 
-    this.textures.road.offset.y = (this.textures.road.offset.y + (effectiveSpeed * dt) / 22) % 1;
-    updateBusLaneStrip(this.busLaneStrip, effectiveSpeed, dt);
+    this.ayalonEnv.update(dt, effectiveSpeed);
+    this.ambientLife.update(dt, effectiveSpeed);
 
     for (const s of this.scenery) {
       s.z += effectiveSpeed * dt;
@@ -2612,6 +2648,14 @@ export class AyalonRunnerEngine {
       while (this.spawnZ > -92) {
         this.spawnZ = this.spawnWave(this.spawnZ) - this.getMinSafeGap(this.speed);
       }
+
+      // Independent dense transit stream for lane 3 (נת"צ) without waiting for regular lane waves.
+      const transitSpawnZ = -96;
+      const minBusLaneZ = this.getMinActiveBusLaneZ();
+      const busLaneGap = minBusLaneZ === null ? Infinity : minBusLaneZ - transitSpawnZ;
+      if (this.busLaneTimer.shouldSpawn(dt, busLaneGap)) {
+        this.activateObstacle(mapTypeToKind(pickTransitVehicle()), BUS_LANE_INDEX, transitSpawnZ);
+      }
     } else if (this.phase === 'title') {
       // Keep flashing beacons alive on showcase screen!
       this.updatePoliceAndCars(dt, 0, false, 0, 1.9);
@@ -2749,6 +2793,8 @@ export class AyalonRunnerEngine {
     this.particleMatDust.dispose();
     this.coffeeMagnet.dispose();
     this.fx.dispose();
+    this.ayalonEnv.dispose(this.scene);
+    this.ambientLife.dispose(this.scene);
     this.playerRig.shieldController?.dispose();
     this.particleMatShield.dispose();
 

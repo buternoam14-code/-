@@ -1,3 +1,10 @@
+import {
+  LANE_WIDTH as ENV_LANE_WIDTH,
+  ROAD_WIDTH as ENV_ROAD_WIDTH,
+  TOTAL_LANES as ENV_TOTAL_LANES,
+  getLaneCenterX,
+} from '../ayalonEnvironment';
+
 export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
 
 export type PowerUpType = 'magnet' | 'shield';
@@ -328,15 +335,15 @@ export interface HudSnapshot {
   bibiEventActive: boolean;
 }
 
-export const LANE_WIDTH = 2.65;
-export const LANE_COUNT = 4;
+export const LANE_WIDTH = ENV_LANE_WIDTH;
+export const LANE_COUNT = ENV_TOTAL_LANES;
 export const LANE_POSITIONS = [
-  -1.5 * LANE_WIDTH,
-  -0.5 * LANE_WIDTH,
-  0.5 * LANE_WIDTH,
-  1.5 * LANE_WIDTH,
+  getLaneCenterX(0),
+  getLaneCenterX(1),
+  getLaneCenterX(2),
+  getLaneCenterX(3),
 ] as const;
-export const ROAD_WIDTH = LANE_WIDTH * LANE_COUNT + 2.0;
+export const ROAD_WIDTH = ENV_ROAD_WIDTH;
 export const PLAYER_BASE_Y = 0;
 export const POLICE_CAR_HEIGHT = 1.32;
 export const WALL_HEIGHT = 3.5;
