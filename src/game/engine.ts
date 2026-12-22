@@ -49,6 +49,7 @@ import {
   GamePhase,
   HudSnapshot,
   LANE_POSITIONS,
+  LANE_WIDTH,
   PLAYER_BASE_Y,
   POLICE_CAR_HEIGHT,
   PowerUpType,
@@ -57,6 +58,17 @@ import {
   SkinId,
   WALL_HEIGHT,
 } from './types';
+
+import {
+  BUS_LANE_INDEX,
+  canSpawnObstacleInLane,
+  checkBusCollision,
+  createBusLaneStrip,
+  createIsraeliBusMesh,
+  pickObstacleForLane,
+  updateBusDestinationSign,
+  updateBusLaneStrip,
+} from '../busLane';
 
 import {
   checkObstacleHit,
@@ -69,13 +81,12 @@ import {
   NewObstacleAssets,
   OBSTACLE_RULES,
   ObstacleType,
-  pickRandomObstacleType,
   TruckHandle,
 } from './obstacles';
 import { CrashAnimator } from './crashAnimations';
 import { GameEffects } from './gameEffects';
 
-type ObstacleKind = 'police' | 'gantry' | 'wall' | 'cones' | 'pothole' | 'truck' | 'highGate';
+type ObstacleKind = 'police' | 'gantry' | 'wall' | 'cones' | 'pothole' | 'truck' | 'highGate' | 'bus';
 
 function mapTypeToKind(type: ObstacleType): ObstacleKind {
   if (type === 'car') return 'police';
@@ -163,6 +174,7 @@ export class AyalonRunnerEngine {
   private playerRig: CharacterRig;
   private soldierRig: CharacterRig;
   private roadMesh!: THREE.Mesh;
+  private busLaneStrip!: THREE.Group;
 
   // Pre-allocated object pools (ZERO allocations during gameplay!)
   private policePool: PooledObstacle[] = [];
@@ -172,6 +184,7 @@ export class AyalonRunnerEngine {
   private potholePool: PooledObstacle[] = [];
   private truckPool: PooledObstacle[] = [];
   private highGatePool: PooledObstacle[] = [];
+  private busPool: PooledObstacle[] = [];
   private allObstaclePools: PooledObstacle[][] = [];
   private newObstacleAssets!: NewObstacleAssets;
   private coffeePool: PooledCoffee[] = [];
@@ -579,6 +592,10 @@ export class AyalonRunnerEngine {
     this.roadMesh.position.set(0, 0, -82);
     this.scene.add(this.roadMesh);
 
+    // Public transit lane (נת"צ) bright yellow markings and repeating decals on rightmost lane (index 2)
+    this.busLaneStrip = createBusLaneStrip(LANE_POSITIONS[BUS_LANE_INDEX], LANE_WIDTH, 230);
+    this.scene.add(this.busLaneStrip);
+
     // Sleek metallic highway guardrails + warm stone sidewalks
     const railSteelMat = new THREE.MeshLambertMaterial({ color: '#94a3b8' });
     const railDarkMat = new THREE.MeshLambertMaterial({ color: '#475569' });
@@ -815,6 +832,27 @@ export class AyalonRunnerEngine {
       });
     }
 
+    // Pool Israeli green-and-white buses (נת"צ lane only — lane change only, cannot jump/slide!)
+    for (let i = 0; i < 6; i++) {
+      const mesh = createIsraeliBusMesh();
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.busPool.push({
+        active: false,
+        kind: 'bus',
+        dodgeMode: OBSTACLE_RULES.bus,
+        mesh,
+        lane: BUS_LANE_INDEX,
+        z: 999,
+        halfW: 1.18,
+        halfD: 4.04,
+        height: 3.22,
+        clearHeight: 0,
+        clearanceBottom: 0,
+        hit: false,
+      });
+    }
+
     this.allObstaclePools = [
       this.policePool,
       this.gantryPool,
@@ -823,6 +861,7 @@ export class AyalonRunnerEngine {
       this.potholePool,
       this.truckPool,
       this.highGatePool,
+      this.busPool,
     ];
 
     // Pool coffee cups
@@ -902,6 +941,8 @@ export class AyalonRunnerEngine {
         return this.truckPool;
       case 'highGate':
         return this.highGatePool;
+      case 'bus':
+        return this.busPool;
     }
   }
 
@@ -916,6 +957,9 @@ export class AyalonRunnerEngine {
     picked.hit = false;
     picked.mesh.position.set(LANE_POSITIONS[lane], 0, z);
     picked.mesh.rotation.set(0, 0, 0);
+    if (kind === 'bus') {
+      updateBusDestinationSign(picked.mesh);
+    }
     picked.mesh.visible = true;
     return picked;
   }
@@ -988,14 +1032,13 @@ export class AyalonRunnerEngine {
 
   private seedInitialShowcase(): void {
     this.resetPools();
-    // Iconic sunset showcase composition matching user reference!
+    // 4-lane sunset showcase: 3 regular lanes (0, 1, 2) + yellow Natatz bus lane (3) on the right
     this.spawnCoffeeLine(1, 0.72, -8, 4, 2.5);
-    this.spawnCoffee(LANE_POSITIONS[2], 0.72, -17.5);
-    this.spawnCoffee(LANE_POSITIONS[0], 0.72, -10.5);
-    this.activateObstacle('police', 2, -11.5);
-    this.activateObstacle('police', 0, -21);
-    this.activateObstacle('gantry', 2, -20.5);
-    this.activateObstacle('wall', 1, -38);
+    this.spawnCoffee(LANE_POSITIONS[2], 0.72, -10.5);
+    this.spawnCoffee(LANE_POSITIONS[BUS_LANE_INDEX], 0.72, -9.5);
+    this.activateObstacle('police', 0, -18);
+    this.activateObstacle('wall', 2, -32);
+    this.activateObstacle('bus', BUS_LANE_INDEX, -19.5);
     this.spawnZ = -48;
   }
 
@@ -1003,8 +1046,8 @@ export class AyalonRunnerEngine {
     return this.speedCtrl.getObstacleGap();
   }
 
-  private pickObstacleKind(): ObstacleKind {
-    return mapTypeToKind(pickRandomObstacleType());
+  private pickObstacleKindForLane(laneIndex: number): ObstacleKind {
+    return mapTypeToKind(pickObstacleForLane(laneIndex));
   }
 
   /**
@@ -1021,17 +1064,18 @@ export class AyalonRunnerEngine {
     const unique: Array<{ lane: number; kind: ObstacleKind }> = [];
     const seen = new Set<number>();
     for (const item of candidates) {
-      if (item.lane < 0 || item.lane > 2 || seen.has(item.lane)) continue;
+      if (item.lane < 0 || item.lane >= LANE_POSITIONS.length || seen.has(item.lane)) continue;
+      if (!canSpawnObstacleInLane(mapKindToType(item.kind), item.lane)) continue;
       seen.add(item.lane);
       unique.push(item);
     }
 
-    // Rule 1: Never block all 3 lanes — keep at most 2 obstacles and always leave >= 1 lane open.
-    const blocked = unique.filter((item) => item.lane !== preferredOpenLane).slice(0, 2);
+    // Rule 1: Never block all 4 lanes — keep at most 3 obstacles and always leave >= 1 lane open.
+    const blocked = unique.filter((item) => item.lane !== preferredOpenLane).slice(0, LANE_POSITIONS.length - 1);
     const blockedSet = new Set(blocked.map((item) => item.lane));
     let openLane = preferredOpenLane;
     if (blockedSet.has(openLane)) {
-      const free = [0, 1, 2].find((l) => !blockedSet.has(l));
+      const free = [0, 1, 2, 3].find((l) => !blockedSet.has(l));
       if (free !== undefined) {
         openLane = free;
       } else {
@@ -1040,10 +1084,15 @@ export class AyalonRunnerEngine {
       }
     }
 
-    // Rule 2 & 3: Scale safe gap with current speed, and double it for outer-lane zigzags (0 <-> 2).
+    // Rule 2 & 3: Scale safe gap with current speed and widen it for multi-lane jumps across 4 lanes.
     let minGap = this.getMinSafeGap(this.speed);
-    if (this.lastOpenLane !== null && Math.abs(openLane - this.lastOpenLane) === 2) {
-      minGap *= 2;
+    if (this.lastOpenLane !== null) {
+      const laneJump = Math.abs(openLane - this.lastOpenLane);
+      if (laneJump >= 3) {
+        minGap *= 2.2;
+      } else if (laneJump === 2) {
+        minGap *= 1.65;
+      }
     }
 
     const z = this.lastWaveZ === null ? proposedZ : Math.min(proposedZ, this.lastWaveZ - minGap);
@@ -1056,26 +1105,33 @@ export class AyalonRunnerEngine {
     // Estimate the run timestamp when the player will reach this wave so even pre-spawned waves stay fair.
     const estimatedTime = this.runTime + Math.max(0, -proposedZ) / Math.max(this.speed, 1);
 
-    // Rule 4: Calm first 5 seconds with only 1 obstacle per wave, then ramp up 2-obstacle frequency smoothly.
-    const twoObstacleChance =
-      estimatedTime < 5 ? 0 : Math.min(0.72, 0.2 + ((estimatedTime - 5) / 40) * 0.52);
-    const obstacleCount = Math.random() < twoObstacleChance ? 2 : 1;
+    // Rule 4: Calm first 5 seconds with 1 obstacle per wave, then ramp up smoothly across 4 lanes (max 3 blocked).
+    let obstacleCount = 1;
+    if (estimatedTime >= 5) {
+      const progress = Math.min(1, (estimatedTime - 5) / 50);
+      const r = Math.random();
+      if (r < progress * 0.42) {
+        obstacleCount = 3;
+      } else if (r < 0.35 + progress * 0.5) {
+        obstacleCount = 2;
+      }
+    }
 
-    // Pick the intended open lane; smoothly route through middle lane (1) half the time to avoid harsh zigzags.
-    let candidateOpen = this.waveCount === 1 ? 1 : Math.floor(Math.random() * 3);
+    // Pick the intended open lane across all 4 lanes (0, 1, 2, 3); soften extreme outer-to-outer zigzags.
+    let candidateOpen = this.waveCount === 1 ? 1 : Math.floor(Math.random() * LANE_POSITIONS.length);
     if (
       this.waveCount > 1 &&
       this.lastOpenLane !== null &&
-      Math.abs(candidateOpen - this.lastOpenLane) === 2 &&
-      Math.random() < 0.5
+      Math.abs(candidateOpen - this.lastOpenLane) >= 3 &&
+      Math.random() < 0.55
     ) {
-      candidateOpen = 1;
+      candidateOpen = this.lastOpenLane < 2 ? 1 : 2;
     }
 
-    const otherLanes = [0, 1, 2].filter((l) => l !== candidateOpen).sort(() => Math.random() - 0.5);
+    const otherLanes = [0, 1, 2, 3].filter((l) => l !== candidateOpen).sort(() => Math.random() - 0.5);
     const rawBlocked: Array<{ lane: number; kind: ObstacleKind }> = otherLanes
       .slice(0, obstacleCount)
-      .map((lane) => ({ lane, kind: this.pickObstacleKind() }));
+      .map((lane) => ({ lane, kind: this.pickObstacleKindForLane(lane) }));
 
     const { blocked, openLane, z } = this.validateWave(rawBlocked, candidateOpen, proposedZ);
     this.lastOpenLane = openLane;
@@ -1121,7 +1177,7 @@ export class AyalonRunnerEngine {
     this.liveRecordShown = false;
 
     this.lane = 1;
-    this.playerX = 0;
+    this.playerX = LANE_POSITIONS[1];
     this.playerY = PLAYER_BASE_Y;
     this.playerVelY = 0;
     this.isJumping = false;
@@ -1131,7 +1187,7 @@ export class AyalonRunnerEngine {
     this.stumbleTimer = 0;
     this.invulnTimer = 0;
     this.soldierGap = 4.5;
-    this.soldierX = 0;
+    this.soldierX = LANE_POSITIONS[1];
     this.magnetTimer = this.starterMagnets > 0 ? this.getMagnetDuration() : 0;
     let consumedStarter = false;
     if (this.starterMagnets > 0) {
@@ -1210,9 +1266,9 @@ export class AyalonRunnerEngine {
     this.crashAnim.reset(this.playerRig, this.soldierRig);
     this.fx.clear();
     this.applySkinVisuals(this.activeSkin);
-    this.playerX = 0;
+    this.playerX = LANE_POSITIONS[1];
     this.playerY = PLAYER_BASE_Y;
-    this.playerRig.root.position.set(0, PLAYER_BASE_Y, 0);
+    this.playerRig.root.position.set(LANE_POSITIONS[1], PLAYER_BASE_Y, 0);
     this.seedInitialShowcase();
     this.pushHud(true);
   }
@@ -1676,7 +1732,7 @@ export class AyalonRunnerEngine {
 
   public moveRight(): void {
     if (this.phase !== 'playing' || this.bibiEvent.isActive() || this.crashAnim.isPlaying()) return;
-    if (this.lane < 2) {
+    if (this.lane < LANE_POSITIONS.length - 1) {
       this.lane++;
       this.audio.playLaneSwitch();
     } else {
@@ -2194,7 +2250,7 @@ export class AyalonRunnerEngine {
 
   private updateCamera(dt: number, snap = false): void {
     const aspect = this.camera.aspect;
-    const portraitPull = aspect < 0.65 ? 1.85 : aspect < 0.9 ? 1.0 : 0;
+    const portraitPull = aspect < 0.65 ? 3.2 : aspect < 0.9 ? 1.9 : 0.75;
 
     if (this.previewMode) {
       const halfFovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
@@ -2202,20 +2258,20 @@ export class AyalonRunnerEngine {
       _camPos.set(-0.16, 1.85, camDist);
       _camTarget.set(-0.16, 0.88, 0);
     } else if (this.phase === 'title') {
-      const sway = Math.sin(this.animTime * 0.48) * 0.55;
-      _camPos.set(-0.2 + sway, 3.85 + portraitPull * 0.35, 8.35 + portraitPull * 0.85);
-      _camTarget.set(0.05, 2.45, -18);
+      const sway = Math.sin(this.animTime * 0.48) * 0.45;
+      _camPos.set(sway, 4.35 + portraitPull * 0.35, 9.2 + portraitPull * 0.9);
+      _camTarget.set(0.15, 2.25, -18);
     } else if (this.phase === 'gameover') {
-      _camPos.set(0, 3.85 + portraitPull * 0.35, 8.35 + portraitPull * 0.85);
-      _camTarget.set(0.05, 2.45, -18);
+      _camPos.set(0, 4.35 + portraitPull * 0.35, 9.2 + portraitPull * 0.9);
+      _camTarget.set(0.15, 2.25, -18);
     } else {
       const shake = this.fx.getShakeOffset(dt);
       _camPos.set(
-        this.playerX * 0.72 + shake.x,
-        4.65 + this.playerY * 0.45 + portraitPull * 0.45 + shake.y,
-        8.15 + portraitPull,
+        this.playerX * 0.58 + shake.x,
+        4.9 + this.playerY * 0.42 + portraitPull * 0.42 + shake.y,
+        8.6 + portraitPull,
       );
-      _camTarget.set(this.playerX * 0.62, 1.85 + this.playerY * 0.4, -9.5);
+      _camTarget.set(this.playerX * 0.45, 1.8 + this.playerY * 0.35, -10.5);
     }
 
     if (snap) {
@@ -2264,7 +2320,28 @@ export class AyalonRunnerEngine {
         }
 
         const laneX = LANE_POSITIONS[o.lane];
-        if (checkObstacleHit(o, laneX, playerState)) {
+        if (o.kind === 'bus') {
+          if (
+            !o.hit &&
+            checkBusCollision(
+              {
+                x: this.playerX,
+                y: playerBottom,
+                z: 0,
+                isJumping: this.isJumping,
+                isSliding: this.isSliding,
+              },
+              {
+                x: laneX,
+                z: o.z,
+                halfWidth: o.halfW,
+                halfLength: o.halfD,
+              },
+            )
+          ) {
+            if (this.handleObstacleHit(o, false)) return true;
+          }
+        } else if (checkObstacleHit(o, laneX, playerState)) {
           const dx = Math.abs(this.playerX - laneX);
           if (this.handleObstacleHit(o, dx > 0.72)) return true;
         }
@@ -2366,6 +2443,7 @@ export class AyalonRunnerEngine {
     const effectiveSpeed = baseSpeed;
 
     this.textures.road.offset.y = (this.textures.road.offset.y + (effectiveSpeed * dt) / 22) % 1;
+    updateBusLaneStrip(this.busLaneStrip, effectiveSpeed, dt);
 
     for (const s of this.scenery) {
       s.z += effectiveSpeed * dt;

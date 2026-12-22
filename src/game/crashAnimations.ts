@@ -155,11 +155,12 @@ export class CrashAnimator {
         playerRig.rightLeg.rotation.x = 0.2 * easeOut;
         break;
       }
-      case 'truck': {
-        // Heavy knockback off yellow construction truck with dramatic side roll
-        const arc = Math.sin(t * Math.PI) * 1.55;
-        playerGroup.position.z = this.startPos.z + easeOut * 1.75;
-        playerGroup.position.x = this.startPos.x + this.sideDir * easeOut * 0.55;
+      case 'truck':
+      case 'bus': {
+        // Heavy knockback off large vehicle (construction truck or Israeli bus) with dramatic side roll
+        const arc = Math.sin(t * Math.PI) * (this.type === 'bus' ? 1.75 : 1.55);
+        playerGroup.position.z = this.startPos.z + easeOut * (this.type === 'bus' ? 1.95 : 1.75);
+        playerGroup.position.x = this.startPos.x + this.sideDir * easeOut * (this.type === 'bus' ? 0.65 : 0.55);
         playerGroup.position.y = Math.max(0.24, this.startPos.y * (1 - easeOut) + arc);
         playerGroup.rotation.x = easeOut * (Math.PI / 2);
         playerGroup.rotation.z = this.sideDir * easeOut * 0.6;

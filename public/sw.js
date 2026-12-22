@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ayalon-runner-v1';
+const CACHE_NAME = 'ayalon-runner-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -7,6 +7,17 @@ const APP_SHELL = [
   '/icon-512.png',
   '/apple-touch-icon.png',
 ];
+
+function isDevModulePath(pathname) {
+  return (
+    pathname.startsWith('/src/') ||
+    pathname.startsWith('/@') ||
+    pathname.startsWith('/node_modules/') ||
+    pathname.endsWith('.ts') ||
+    pathname.endsWith('.tsx') ||
+    pathname.endsWith('.map')
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -23,7 +34,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
@@ -37,28 +52,54 @@ self.addEventListener('fetch', (event) => {
   // Skip cross-origin API calls (Firebase Auth/Firestore, GeoIP, Fonts)
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigations so updates appear immediately
-  if (request.mode === 'navigate') {
+  // Never intercept or cache Vite dev server modules / TypeScript sources
+  if (isDevModulePath(url.pathname)) return;
+
+  // Network-first for HTML navigations, JS, and CSS so mismatched chunks can never cause a blank screen
+  const isCodeOrDoc =
+    request.mode === 'navigate' ||
+    request.destination === 'document' ||
+    request.destination === 'script' ||
+    request.destination === 'style' ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.html');
+
+  if (isCodeOrDoc) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+          if (response && response.ok && response.type === 'basic') {
+            const clone = response.clone();
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(request, clone))
+              .catch(() => {});
+          }
           return response;
         })
-        .catch(() => caches.match(request).then((res) => res || caches.match('/'))),
+        .catch(() =>
+          caches.match(request).then((res) => {
+            if (res) return res;
+            if (request.mode === 'navigate') return caches.match('/');
+            return Response.error();
+          }),
+        ),
     );
     return;
   }
 
-  // Stale-while-revalidate for same-origin static assets
+  // Stale-while-revalidate for static images, icons, and manifest
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)
         .then((response) => {
           if (response && response.ok && response.type === 'basic') {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(request, clone))
+              .catch(() => {});
           }
           return response;
         })

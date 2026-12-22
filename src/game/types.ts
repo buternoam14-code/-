@@ -328,9 +328,15 @@ export interface HudSnapshot {
   bibiEventActive: boolean;
 }
 
-export const LANE_WIDTH = 2.85;
-export const LANE_POSITIONS = [-LANE_WIDTH, 0, LANE_WIDTH] as const;
-export const ROAD_WIDTH = LANE_WIDTH * 3 + 2.4;
+export const LANE_WIDTH = 2.65;
+export const LANE_COUNT = 4;
+export const LANE_POSITIONS = [
+  -1.5 * LANE_WIDTH,
+  -0.5 * LANE_WIDTH,
+  0.5 * LANE_WIDTH,
+  1.5 * LANE_WIDTH,
+] as const;
+export const ROAD_WIDTH = LANE_WIDTH * LANE_COUNT + 2.0;
 export const PLAYER_BASE_Y = 0;
 export const POLICE_CAR_HEIGHT = 1.32;
 export const WALL_HEIGHT = 3.5;

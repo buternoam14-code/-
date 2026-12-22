@@ -55,7 +55,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@500;700;900&family=Rubik:wght@600;700;800;900&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-sky-900 overflow-hidden select-none">
+  <body class="bg-[#0F172A] overflow-hidden select-none">
     <div id="root"></div>
     <script>
       window.__ayalonDeferredPrompt = null;
@@ -67,6 +67,18 @@
         window.__ayalonDeferredPrompt = null;
         window.__ayalonAppInstalled = true;
       });
+      if ('caches' in window) {
+        caches.keys().then(function (keys) {
+          keys.forEach(function (k) {
+            if (k === 'ayalon-runner-v1') caches.delete(k);
+          });
+        }).catch(function () {});
+      }
+      if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (r) { r.update().catch(function () {}); });
+        }).catch(function () {});
+      }
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

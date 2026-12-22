@@ -193,33 +193,34 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     rctx.fillRect(x, y, 2, 2);
   }
 
-  // Subtle darker tire-track shading in each of the 3 lanes
-  const laneCenters = [110, 256, 402];
+  // Subtle darker tire-track shading in each of the 4 lanes (3 regular + 1 rightmost נת"צ)
+  const laneCenters = [94, 202, 310, 418];
   rctx.fillStyle = 'rgba(14, 17, 25, 0.28)';
   for (const cx of laneCenters) {
-    rctx.fillRect(cx - 32, 0, 18, 512);
-    rctx.fillRect(cx + 14, 0, 18, 512);
+    rctx.fillRect(cx - 26, 0, 14, 512);
+    rctx.fillRect(cx + 12, 0, 14, 512);
   }
 
   // Subtle warm sunset reflection streak down center highway
-  const roadGlow = rctx.createLinearGradient(170, 0, 342, 0);
+  const roadGlow = rctx.createLinearGradient(148, 0, 364, 0);
   roadGlow.addColorStop(0, 'rgba(255, 190, 110, 0)');
   roadGlow.addColorStop(0.5, 'rgba(255, 190, 110, 0.08)');
   roadGlow.addColorStop(1, 'rgba(255, 190, 110, 0)');
   rctx.fillStyle = roadGlow;
-  rctx.fillRect(170, 0, 172, 512);
+  rctx.fillRect(148, 0, 216, 512);
 
   // Israeli Highway Yellow Solid Shoulder Lines
-  rctx.fillStyle = '#fbbf24';
-  rctx.fillRect(36, 0, 13, 512);
-  rctx.fillRect(463, 0, 13, 512);
+  rctx.fillStyle = '#facc15';
+  rctx.fillRect(34, 0, 12, 512);
+  rctx.fillRect(466, 0, 12, 512);
 
-  // Crisp White Dashed Lane Dividers
+  // Crisp White Dashed Lane Dividers separating the 3 regular lanes (0|1 at 148, 1|2 at 256)
+  // Lane 2|3 boundary at 364 is strictly bright yellow from createBusLaneStrip!
   rctx.fillStyle = '#f1f5f9';
-  const dividers = [183, 329];
+  const dividers = [148, 256];
   for (const dx of dividers) {
     for (let y = 24; y < 512; y += 128) {
-      rctx.fillRect(dx - 6, y, 12, 74);
+      rctx.fillRect(dx - 5, y, 10, 72);
     }
   }
 
