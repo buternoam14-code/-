@@ -173,6 +173,7 @@ export class AyalonRunnerEngine {
   private waveCount = 0;
   private lastOpenLane: number | null = null;
   private lastWaveZ: number | null = null;
+  private nextPowerUpTime = 15;
 
   // Game state (loaded once from unified localStorage save)
   private saveData: GameSaveData = loadGameData();
@@ -910,6 +911,10 @@ export class AyalonRunnerEngine {
     }
   }
 
+  private randomPowerUpInterval(): number {
+    return 15 + Math.random() * 15;
+  }
+
   private spawnPowerUp(lane: number, y: number, z: number): void {
     const desiredType: PowerUpType = Math.random() > 0.48 ? 'magnet' : 'shield';
     const p = this.powerUpPool.find((item) => !item.active && item.type === desiredType) || this.powerUpPool.find((item) => !item.active);
@@ -1045,8 +1050,10 @@ export class AyalonRunnerEngine {
       this.spawnCoffeeLine(openLane, 0.95, z + 4.8, 5, 2.4);
     }
 
-    if (this.waveCount % 4 === 0) {
+    const waveEta = this.runTime + Math.max(0, -z) / Math.max(this.speed, 1);
+    if (waveEta >= this.nextPowerUpTime) {
       this.spawnPowerUp(openLane, 1.35, z - 8.5);
+      this.nextPowerUpTime = waveEta + this.randomPowerUpInterval();
     }
 
     return z;
@@ -1118,6 +1125,7 @@ export class AyalonRunnerEngine {
     this.waveCount = 0;
     this.lastOpenLane = 1;
     this.lastWaveZ = null;
+    this.nextPowerUpTime = this.randomPowerUpInterval();
 
     // Seed calm, single-obstacle opening waves guided by coffee rows in the open lane.
     this.spawnZ = -24;
