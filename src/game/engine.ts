@@ -29,6 +29,13 @@ import {
 } from '../bibiMilestone';
 import { ObstacleKnockback } from '../obstacleKnockback';
 import {
+  GOLDEN_COFFEE_VALUE,
+  GoldenCoffeeInstance,
+  GoldenCoffeeSpawner,
+  createGoldenCoffeeMesh,
+  updateGoldenCoffee,
+} from '../goldenCoffee';
+import {
   GameSaveData,
   loadGameData,
   purchaseSkin,
@@ -117,6 +124,13 @@ interface PooledPowerUp {
   z: number;
 }
 
+interface PooledGoldenCoffee {
+  active: boolean;
+  instance: GoldenCoffeeInstance;
+  x: number;
+  z: number;
+}
+
 interface PooledParticle {
   active: boolean;
   mesh: THREE.Mesh;
@@ -161,6 +175,8 @@ export class AyalonRunnerEngine {
   private allObstaclePools: PooledObstacle[][] = [];
   private newObstacleAssets!: NewObstacleAssets;
   private coffeePool: PooledCoffee[] = [];
+  private goldenCoffeePool: PooledGoldenCoffee[] = [];
+  private readonly goldenSpawner = new GoldenCoffeeSpawner();
   private powerUpPool: PooledPowerUp[] = [];
   private particlePool: PooledParticle[] = [];
   private particleGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
@@ -817,6 +833,14 @@ export class AyalonRunnerEngine {
       this.coffeePool.push({ active: false, mesh, x: 0, y: 1, z: 999, phase: i * 0.45 });
     }
 
+    // Pool rare golden coffee cups
+    for (let i = 0; i < 2; i++) {
+      const instance = createGoldenCoffeeMesh();
+      instance.group.visible = false;
+      this.scene.add(instance.group);
+      this.goldenCoffeePool.push({ active: false, instance, x: 0, z: 999 });
+    }
+
     // Pool power-ups
     for (let i = 0; i < 4; i++) {
       const type: PowerUpType = i % 2 === 0 ? 'magnet' : 'shield';
@@ -847,6 +871,10 @@ export class AyalonRunnerEngine {
     for (const c of this.coffeePool) {
       c.active = false;
       c.mesh.visible = false;
+    }
+    for (const g of this.goldenCoffeePool) {
+      g.active = false;
+      g.instance.group.visible = false;
     }
     for (const p of this.powerUpPool) {
       p.active = false;
@@ -913,6 +941,18 @@ export class AyalonRunnerEngine {
 
   private randomPowerUpInterval(): number {
     return 15 + Math.random() * 15;
+  }
+
+  private spawnGoldenCoffee(lane: number, z: number): void {
+    const slot = this.goldenCoffeePool.find((item) => !item.active);
+    if (!slot) return;
+    slot.active = true;
+    slot.x = LANE_POSITIONS[lane];
+    slot.z = z;
+    slot.instance.baseY = 0.35;
+    slot.instance.age = 0;
+    slot.instance.group.position.set(slot.x, 0.35, z);
+    slot.instance.group.visible = true;
   }
 
   private spawnPowerUp(lane: number, y: number, z: number): void {
@@ -1126,6 +1166,7 @@ export class AyalonRunnerEngine {
     this.lastOpenLane = 1;
     this.lastWaveZ = null;
     this.nextPowerUpTime = this.randomPowerUpInterval();
+    this.goldenSpawner.reset();
 
     // Seed calm, single-obstacle opening waves guided by coffee rows in the open lane.
     this.spawnZ = -24;
@@ -2405,6 +2446,55 @@ export class AyalonRunnerEngine {
           this.audio.playCoffee();
           this.checkNewRecord();
           this.fx.spawnCoffeeSparkle(c.mesh.position, 6);
+          this.pushHud(true);
+        }
+      }
+
+      // Rare Golden Coffee spawner & pool update (×5 coffee value, 30–45s rare cadence)
+      if (this.goldenSpawner.shouldSpawn(dt)) {
+        const lane = this.lastOpenLane ?? 1;
+        const spawnAtZ = this.lastWaveZ !== null ? Math.min(-56, this.lastWaveZ - 5.5) : -60;
+        this.spawnGoldenCoffee(lane, spawnAtZ);
+      }
+
+      for (const g of this.goldenCoffeePool) {
+        if (!g.active) continue;
+        g.z += effectiveSpeed * dt;
+        if (g.z > 10) {
+          g.active = false;
+          g.instance.group.visible = false;
+          continue;
+        }
+        if (this.magnetTimer > 0 && g.z > -16 && g.z < 3) {
+          const tx = this.playerX;
+          const ty = Math.max(0.2, this.playerY + 0.35);
+          const tz = 0;
+          const dist = Math.hypot(tx - g.x, ty - g.instance.baseY, tz - g.z);
+          if (dist <= 13) {
+            const step = Math.min(1, (22 * dt) / Math.max(dist, 0.001));
+            g.x += (tx - g.x) * step;
+            g.instance.baseY += (ty - g.instance.baseY) * step;
+            g.z += (tz - g.z) * step;
+          }
+        }
+        g.instance.group.position.x = g.x;
+        g.instance.group.position.z = g.z;
+        updateGoldenCoffee(g.instance, dt);
+
+        const dx = g.x - this.playerX;
+        const cupCenterY = g.instance.group.position.y + 0.65;
+        const dy = cupCenterY - (this.playerY + 0.95);
+        const dz = g.z;
+        if (dx * dx + dy * dy + dz * dz < 2.25) {
+          g.active = false;
+          g.instance.group.visible = false;
+          this.coffeesCollected += getCoffeeValue(this.activeSkin) * GOLDEN_COFFEE_VALUE;
+          this.score += 12 * GOLDEN_COFFEE_VALUE;
+          this.audio.playPowerUp();
+          this.audio.playCoffee();
+          this.checkNewRecord();
+          this.spawnBurst(g.x, cupCenterY, g.z, 12, this.particleMatCoffee);
+          this.fx.spawnCoffeeSparkle(g.instance.group.position, 16);
           this.pushHud(true);
         }
       }
