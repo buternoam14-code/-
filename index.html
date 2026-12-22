@@ -7,7 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="ריצת איילון" />
+    <meta name="apple-mobile-web-app-title" content="ריצת איילון המשחק" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -15,7 +15,7 @@
     <title>ריצת איילון המשחק</title>
     <meta
       name="description"
-      content="שחקו בריצת איילון המשחק – משחק ריצה תלת-ממדי אינסופי לטלפון על כביש איילון! התחמקו ממכוניות, ניידות ושלטים, אספו כוסות קפה, פתחו סקינים וזכו בפרס יומי."
+      content="שחקו בריצת איילון המשחק – משחק ריצה תלת-ממדי אינסופי על כביש איילון עם ארבעה נתיבים, נתיב נת״צ ואוטובוסים, כוסות קפה, סקינים ופרס יומי!"
     />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://ayalon-runs-the-game.vercel.app/" />
@@ -26,24 +26,25 @@
     <meta property="og:title" content="ריצת איילון המשחק" />
     <meta
       property="og:description"
-      content="משחק ריצה תלת-ממדי אינסופי לטלפון על כביש איילון! התחמקו ממכוניות ומכשולים, אספו כוסות קפה, פתחו סקינים ושברו את השיא."
+      content="שחקו בריצת איילון המשחק – משחק ריצה תלת-ממדי אינסופי על כביש איילון עם ארבעה נתיבים, אוטובוסים, כוסות קפה, סקינים ושיא אישי."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="ריצת איילון המשחק" />
     <meta
       name="twitter:description"
-      content="משחק ריצה תלת-ממדי אינסופי לטלפון על כביש איילון! אספו כוסות קפה, פתחו סקינים ושברו את השיא."
+      content="שחקו בריצת איילון המשחק – משחק ריצה תלת-ממדי אינסופי על כביש איילון! אספו כוסות קפה, פתחו סקינים ושברו את השיא."
     />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "ריצת איילון המשחק",
+        "alternateName": ["ריצת איילון", "Ayalon Run"],
         "url": "https://ayalon-runs-the-game.vercel.app/",
         "inLanguage": "he",
         "applicationCategory": "GameApplication",
         "operatingSystem": "All",
-        "description": "משחק ריצה תלת-ממדי אינסופי לטלפון על כביש איילון עם איסוף כוסות קפה, סקינים ופרסים יומיים.",
+        "description": "ריצת איילון המשחק – משחק ריצה תלת-ממדי אינסופי על כביש איילון עם ארבעה נתיבים, נתיב נת״צ ואוטובוסים, איסוף כוסות קפה, סקינים ופרסים יומיים.",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -56,7 +57,27 @@
     <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@500;700;900&family=Rubik:wght@600;700;800;900&display=swap" rel="stylesheet" />
   </head>
   <body class="bg-[#0F172A] overflow-hidden select-none">
-    <div id="root"></div>
+    <div id="root">
+      <main
+        dir="rtl"
+        class="flex h-[100dvh] w-full flex-col items-center justify-center bg-[#0F172A] px-6 text-center text-white"
+      >
+        <h1 class="font-display text-3xl font-black text-white">ריצת איילון המשחק</h1>
+        <p class="mt-3 max-w-md text-sm leading-relaxed text-slate-300">
+          ברוכים הבאים אל ריצת איילון המשחק – משחק ריצה תלת-ממדי אינסופי בחינם לטלפון ולמחשב.
+          רוצו לאורך ארבעת הנתיבים של כביש איילון, התחמקו מניידות, מחסומים ואוטובוסים בנתיב הנת״צ,
+          אספו כוסות קפה, פתחו סקינים ושברו את השיא!
+        </p>
+      </main>
+    </div>
+    <noscript>
+      <div dir="rtl" style="padding: 24px; text-align: center; color: #ffffff; background: #0f172a;">
+        <h1>ריצת איילון המשחק</h1>
+        <p>
+          כדי לשחק בריצת איילון המשחק – משחק ריצה תלת-ממדי אינסופי על כביש איילון – יש להפעיל JavaScript בדפדפן.
+        </p>
+      </div>
+    </noscript>
     <script>
       window.__ayalonDeferredPrompt = null;
       window.addEventListener('beforeinstallprompt', function (e) {

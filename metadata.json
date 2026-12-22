@@ -1,5 +1,5 @@
 {
-  "name": "ריצת איילון",
+  "name": "ריצת איילון המשחק",
   "description": "משחק ריצה אינסופית לטלפון בסגנון סאבוויי סרפרס על כביש איילון, עם איסוף כוסות קפה, מחסומי כביש, שילוט 'רק ביבי' ומרדף קומי.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
