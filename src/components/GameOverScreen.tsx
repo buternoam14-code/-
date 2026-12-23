@@ -1,5 +1,5 @@
 import React from 'react';
-import { Coffee } from 'lucide-react';
+import { CoffeeIcon } from './CoffeeIcon';
 import type { SkinId } from '../game/types';
 
 interface GameOverScreenProps {
@@ -116,7 +116,7 @@ export const GameOverScreen: React.FC<GameOverScreenProps> = ({
 
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <Coffee className="h-5 w-4 shrink-0 text-[#facc15]" strokeWidth={2.5} aria-hidden="true" />
+                <CoffeeIcon className="h-6 w-5 shrink-0" />
                 <span className="font-display text-[17px] font-bold text-slate-200">
                   כוסות קפה
                 </span>

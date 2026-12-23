@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GameAudio } from './audio';
 import {
   CharacterRig,
@@ -72,6 +73,7 @@ import {
   BusLaneTrafficTimer,
   MIN_TRANSIT_GAP_Z,
   pickTransitVehicle,
+  TRANSIT_DRIVE_SPEED,
 } from '../transitSpawner';
 import { AmbientLifeManager } from '../ambientLife';
 
@@ -169,6 +171,7 @@ export class AyalonRunnerEngine {
   private container: HTMLElement;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private renderer: THREE.WebGLRenderer;
+  private envMapTex: THREE.Texture | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private textures: ProceduralTextures;
@@ -275,6 +278,18 @@ export class AyalonRunnerEngine {
   private previewPedestal!: THREE.Mesh;
   private previewPedestalTex: THREE.CanvasTexture | null = null;
   private previewPoolVisibility: boolean[] = [];
+
+  // Pure black silhouette materials for locked secret skins (hides identity completely)
+  private readonly secretSilhouetteMat = new THREE.MeshStandardMaterial({
+    color: 0x06080d,
+    roughness: 0.9,
+    metalness: 0.04,
+  });
+  private readonly secretTorsoFrontMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  private readonly secretTorsoBackMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  private readonly secretSignFaceMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  private readonly savedPlayerMats = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private isSecretSilhouetteApplied = false;
 
   // Crisp offscreen transparent portrait renderer (renders 1 skin per idle frame!)
   private onPortraitsUpdate?: (portraits: Partial<Record<SkinId, string>>) => void;
@@ -455,7 +470,7 @@ export class AyalonRunnerEngine {
     this.scene = new THREE.Scene();
     this.fx = new GameEffects(this.scene);
     this.scene.background = new THREE.Color('#2b3058');
-    this.scene.fog = new THREE.Fog('#e6a977', 42, 165);
+    this.scene.fog = new THREE.Fog('#eaad7f', 48, 178);
 
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
@@ -481,16 +496,28 @@ export class AyalonRunnerEngine {
     })();
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
-    this.renderer.shadowMap.enabled = false;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(width, height);
     container.appendChild(this.renderer.domElement);
+
+    // Procedural studio environment reflection map for metals, glass, vehicles & golden coffee
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    this.envMapTex = envTarget.texture;
+    this.scene.environment = this.envMapTex;
+    this.scene.environmentIntensity = 0.55;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
 
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost, false);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored, false);
 
-    const maxAniso = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 4);
+    const maxAniso = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 16);
     this.textures = createProceduralTextures(maxAniso);
     this.shared = createSharedAssets(this.textures);
     this.newObstacleAssets = createNewObstacleAssets(maxAniso);
@@ -500,6 +527,9 @@ export class AyalonRunnerEngine {
     this.initPools();
 
     this.playerRig = createPlayerCharacter(this.textures, this.shared);
+    this.secretTorsoFrontMat.map = this.textures.secretTorsoFront;
+    this.secretTorsoBackMat.map = this.textures.secretTorsoBack;
+    this.secretSignFaceMat.map = this.textures.secretSign;
     this.coffeeMagnet.attachTo(this.playerRig.root);
     this.applySkinVisuals(this.activeSkin);
     this.scene.add(this.playerRig.root);
@@ -534,6 +564,7 @@ export class AyalonRunnerEngine {
     this.previewPedestal.visible = false;
     this.scene.add(this.previewPedestal);
 
+    this.applySceneQualityPass(maxAniso);
     this.seedInitialShowcase();
     this.applyResponsiveCamera(width, height, true);
 
@@ -561,18 +592,75 @@ export class AyalonRunnerEngine {
   };
 
   private setupLighting(): void {
-    // Soft cool-blue rim/fill from behind camera so runner's back & police vest stay crisp.
-    // Main warm sunset hemisphere + directional sun are provided inside AyalonEnvironment.
-    const fill = new THREE.DirectionalLight('#cfe2ff', 0.65);
-    fill.position.set(-10, 16, 24);
+    // Soft cool-blue rim/fill from behind camera so runner's back, vehicles & police vest stay crisp.
+    // Main warm sunset hemisphere + shadow-casting directional sun are provided inside AyalonEnvironment.
+    const fill = new THREE.DirectionalLight('#bdd6ff', 0.78);
+    fill.position.set(-12, 14, 22);
     this.scene.add(fill);
   }
 
+  private applySceneQualityPass(maxAniso: number): void {
+    const upgradedTextures = new Set<THREE.Texture>();
+    const bumpTex = (tex: THREE.Texture | null | undefined) => {
+      if (!tex || upgradedTextures.has(tex)) return;
+      upgradedTextures.add(tex);
+      if (tex.anisotropy < maxAniso) {
+        tex.anisotropy = maxAniso;
+        tex.needsUpdate = true;
+      }
+    };
+
+    const castShadowSkip = new Set<THREE.Object3D>([
+      this.previewPedestal,
+      ...this.particlePool.map((p) => p.mesh),
+    ]);
+
+    this.scene.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      let hasLitMaterial = false;
+      let isTranslucentOverlay = false;
+
+      for (const mat of mats) {
+        if (!mat) continue;
+        if (mat instanceof THREE.MeshStandardMaterial || mat instanceof THREE.MeshLambertMaterial || mat instanceof THREE.MeshPhongMaterial) {
+          hasLitMaterial = true;
+          bumpTex(mat.map);
+          bumpTex(mat.emissiveMap);
+          if ('normalMap' in mat) bumpTex(mat.normalMap);
+          if ('roughnessMap' in mat) bumpTex(mat.roughnessMap);
+          if ('metalnessMap' in mat) bumpTex(mat.metalnessMap);
+          if (mat.transparent && !mat.depthWrite) isTranslucentOverlay = true;
+        } else if (mat instanceof THREE.MeshBasicMaterial) {
+          bumpTex(mat.map);
+          if (mat.transparent && !mat.depthWrite) isTranslucentOverlay = true;
+        }
+      }
+
+      if (!hasLitMaterial || isTranslucentOverlay || castShadowSkip.has(obj)) return;
+
+      const isFlatPlane = obj.geometry instanceof THREE.PlaneGeometry;
+      if (isFlatPlane && Math.abs(obj.rotation.x + Math.PI / 2) < 0.1) {
+        // Horizontal ground/road/sidewalk planes receive soft shadows without self-casting
+        obj.receiveShadow = true;
+        obj.castShadow = false;
+      } else if (!isFlatPlane) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+  }
+
   private buildEnvironment(): void {
-    // Glowing twilight-to-golden-sunset sky backdrop (unaffected by fog!)
+    // Glowing twilight-to-golden-sunset sky backdrop (unaffected by fog or ACES dimming!)
     const skyBackdrop = new THREE.Mesh(
       new THREE.PlaneGeometry(380, 215),
-      new THREE.MeshBasicMaterial({ map: this.textures.sunsetSky, fog: false, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        map: this.textures.sunsetSky,
+        fog: false,
+        depthWrite: false,
+        toneMapped: false,
+      }),
     );
     skyBackdrop.position.set(0, 62, -172);
     this.scene.add(skyBackdrop);
@@ -1285,12 +1373,83 @@ export class AyalonRunnerEngine {
     this.pushHud(true);
   }
 
+  private restorePlayerMaterials(): void {
+    if (!this.isSecretSilhouetteApplied) return;
+    this.savedPlayerMats.forEach((origMat, mesh) => {
+      mesh.material = origMat;
+    });
+    this.isSecretSilhouetteApplied = false;
+  }
+
+  private applySecretSilhouette(mats: NonNullable<typeof this.playerRig.skinMats>): void {
+    if (this.savedPlayerMats.size === 0) {
+      this.playerRig.bodyGroup.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          this.savedPlayerMats.set(child, child.material);
+        }
+      });
+    }
+    this.savedPlayerMats.forEach((origMat, mesh) => {
+      if (origMat === mats.torsoFrontMat) {
+        mesh.material = this.secretTorsoFrontMat;
+      } else if (origMat === mats.torsoBackMat) {
+        mesh.material = this.secretTorsoBackMat;
+      } else if (Array.isArray(origMat) && origMat.includes(mats.signFaceMat)) {
+        mesh.material = [
+          this.secretSilhouetteMat,
+          this.secretSilhouetteMat,
+          this.secretSilhouetteMat,
+          this.secretSilhouetteMat,
+          this.secretSignFaceMat,
+          this.secretSignFaceMat,
+        ];
+      } else {
+        mesh.material = this.secretSilhouetteMat;
+      }
+    });
+    this.isSecretSilhouetteApplied = true;
+  }
+
   private applySkinVisuals(skinId: SkinId): void {
     const mats = this.playerRig?.skinMats;
     if (!mats) return;
-    const def = RUNNER_SKINS.find((s) => s.id === skinId) ?? RUNNER_SKINS[0];
+    this.restorePlayerMaterials();
+
+    const realDef = RUNNER_SKINS.find((s) => s.id === skinId) ?? RUNNER_SKINS[0];
+    const isSecretLocked = Boolean(realDef.secret) && !this.ownedSkins.includes(realDef.id);
+    if (isSecretLocked) {
+      // Render a pure black mystery silhouette with zero recognizable hair/face/suit traits
+      mats.torsoDecalsGroup.visible = true;
+      mats.beltGroup.visible = false;
+      mats.ninjaSashGroup.visible = false;
+      mats.chefScarfGroup.visible = false;
+      mats.armCuffMeshes.forEach((mesh) => (mesh.visible = false));
+      mats.wristbandMeshes.forEach((mesh) => (mesh.visible = false));
+      mats.backpackGroup.visible = false;
+      mats.astroPackGroup.visible = false;
+      mats.astroChestGroup.visible = false;
+      mats.astroStripesMeshes.forEach((m) => (m.visible = false));
+      mats.turquoiseStripesMeshes.forEach((m) => (m.visible = false));
+      mats.beachSandalMeshes.forEach((m) => (m.visible = false));
+      mats.capGroup.visible = false;
+      mats.headbandGroup.visible = false;
+      mats.headbandTailsGroup.visible = false;
+      mats.sportyHairGroup.visible = false;
+      mats.chefHatGroup.visible = false;
+      mats.beachGlassesGroup.visible = false;
+      mats.richGlassesGroup.visible = false;
+      mats.ninjaMaskGroup.visible = false;
+      mats.astronautHelmetGroup.visible = false;
+      mats.bibiHairGroup.visible = false;
+      mats.hairTuftsGroup.visible = false;
+      mats.ponytailGroup.visible = false;
+      this.applySecretSilhouette(mats);
+      return;
+    }
+
+    const def = realDef;
     const isClassic = def.id === 'classic';
-    const skinToneHex = 0xf3c299;
+    const skinToneHex = 0xe8a276;
 
     if (isClassic) {
       mats.torso.map = this.textures.playerShirt;
@@ -1323,32 +1482,58 @@ export class AyalonRunnerEngine {
       m.color.setHex(i === 0 ? def.shirtHex : sleeveUpperHex);
     });
 
-    // Sleeve cuffs & wristbands tuned per character silhouette
+    // Full long sleeves for chef, turquoise, rich, ninja, astronaut & bibi; bare forearms for classic, beach & sporty
+    const isLongSleeve =
+      def.id === 'chef' ||
+      def.id === 'turquoise' ||
+      def.id === 'rich' ||
+      def.id === 'ninja' ||
+      def.id === 'astronaut' ||
+      def.id === 'bibi';
+    const lowerArmHex = isLongSleeve ? def.shirtHex : skinToneHex;
+    mats.armLowers.forEach((m) => m.color.setHex(lowerArmHex));
+    const handHex = def.id === 'astronaut' ? 0xf8fafc : skinToneHex;
+    mats.handMats.forEach((m) => m.color.setHex(handHex));
+
+    // Sleeve cuffs & wristbands tuned per character silhouette in turnaround sheets 1 & 2
     const cuffCfg: Record<SkinId, { show: boolean; hex: number }> = {
       classic: { show: true, hex: 0xffffff },
       sporty: { show: false, hex: 0xffffff },
-      turquoise: { show: true, hex: 0xffffff },
-      chef: { show: true, hex: 0xe2e8f0 },
+      turquoise: { show: false, hex: 0xffffff },
+      chef: { show: false, hex: 0xe2e8f0 },
       beach: { show: true, hex: 0x0ea5e9 },
-      ninja: { show: true, hex: 0x7e22ce },
-      rich: { show: true, hex: 0xeab308 },
-      astronaut: { show: true, hex: 0xf97316 },
-      bibi: { show: true, hex: 0xffffff },
+      ninja: { show: false, hex: 0x7e22ce },
+      rich: { show: false, hex: 0xeab308 },
+      astronaut: { show: false, hex: 0xf97316 },
+      bibi: { show: false, hex: 0xffffff },
     };
     const cc = cuffCfg[def.id];
     mats.armCuffMeshes.forEach((mesh) => (mesh.visible = cc.show));
     mats.armCuffs.forEach((m) => m.color.setHex(cc.hex));
 
-    const showWristbands = isClassic || def.id === 'sporty' || def.id === 'ninja' || def.id === 'astronaut';
+    const showWristbands =
+      isClassic ||
+      def.id === 'sporty' ||
+      def.id === 'ninja' ||
+      def.id === 'astronaut' ||
+      def.id === 'rich' ||
+      def.id === 'turquoise' ||
+      def.id === 'bibi';
     mats.wristbandMeshes.forEach((mesh) => (mesh.visible = showWristbands));
     const wristHex =
       def.id === 'sporty'
         ? 0xffffff
         : def.id === 'ninja'
-          ? 0x7e22ce
+          ? 0x9333ea
           : def.id === 'astronaut'
             ? 0x0284c7
-            : def.accentHex;
+            : def.id === 'rich'
+              ? 0xeab308
+              : def.id === 'turquoise'
+                ? 0xf8fafc
+                : def.id === 'bibi'
+                  ? 0xf8fafc
+                  : def.accentHex;
     mats.accents.forEach((m) => m.color.setHex(wristHex));
 
     // Upper & lower legs (shortLegs on sporty & beach shows bare skin calves)
@@ -1356,23 +1541,38 @@ export class AyalonRunnerEngine {
     const lowerLegColor = def.shortLegs ? skinToneHex : def.pantsHex;
     mats.legLowers.forEach((m) => m.color.setHex(lowerLegColor));
 
-    // Shoes, soles & ankle cuffs tuned per turnaround sheet
-    mats.shoes.forEach((m) => m.color.setHex(def.shoeHex));
+    // Shoes, soles, laces & ankle cuffs tuned per turnaround sheet
+    const shoeMainHex = def.id === 'beach' ? skinToneHex : def.shoeHex;
+    mats.shoes.forEach((m) => m.color.setHex(shoeMainHex));
     const soleHex =
       def.id === 'chef'
-        ? 0x451a03
+        ? 0x3b2210
         : def.id === 'beach'
-          ? 0xfde68a
+          ? 0xd9a043
           : def.id === 'ninja'
             ? 0x6b21a8
             : def.id === 'rich'
-              ? 0xeab308
+              ? 0xf8fafc
               : def.id === 'astronaut'
-                ? 0xf97316
+                ? 0x0284c7
                 : def.id === 'bibi'
                   ? 0x18181b
                   : 0xf8fafc;
     mats.shoeSoles.forEach((m) => m.color.setHex(soleHex));
+
+    const laceHex =
+      def.id === 'rich'
+        ? 0xeab308
+        : def.id === 'beach'
+          ? 0xd97706
+          : def.id === 'ninja'
+            ? 0x9333ea
+            : def.id === 'chef'
+              ? 0x5c3a21
+              : def.id === 'astronaut'
+                ? 0xe2e8f0
+                : 0xf8fafc;
+    mats.shoeLacesMats.forEach((m) => m.color.setHex(laceHex));
 
     const ankleHex =
       def.id === 'sporty'
@@ -1382,19 +1582,21 @@ export class AyalonRunnerEngine {
           : def.id === 'chef'
             ? 0x1e3a5f
             : def.id === 'ninja'
-              ? 0x7e22ce
+              ? 0x9333ea
               : def.id === 'rich'
                 ? 0xeab308
                 : def.id === 'astronaut'
-                  ? 0xf97316
+                  ? 0x0284c7
                   : def.id === 'bibi'
                     ? 0x1e293b
                     : 0xf8fafc;
     mats.ankleCuffs.forEach((m) => m.color.setHex(ankleHex));
 
-    // Cap & headband colors
+    // Cap & headband colors (solid yellow for turquoise, black+gold trim for rich, blue+white for classic)
     mats.cap.color.setHex(def.capHex);
     mats.capBrim.color.setHex(def.brimHex);
+    mats.capButtonMat.color.setHex(isClassic ? 0xf8fafc : def.id === 'rich' ? 0xd4a017 : def.capHex);
+    mats.capBackStrapMat.color.setHex(isClassic ? 0xf8fafc : def.id === 'rich' ? 0xd4a017 : 0x78350f);
     mats.headbandMat.color.setHex(def.capHex);
 
     // Swap face decal: fierce ninja eyes for ninja, mature smile for bibi, cheerful classic face for all others
@@ -1409,15 +1611,20 @@ export class AyalonRunnerEngine {
       this.playerRig.faceMat.needsUpdate = true;
     }
 
-    // Swap double-sided "רק ביבי" protest sign texture to match the chosen character
+    // Swap double-sided "רק ביבי" protest sign texture & matching 3D wooden/colored frame edge
     mats.signFaceMat.map = this.textures.skinSigns[def.id] ?? this.textures.sign;
     mats.signFaceMat.needsUpdate = true;
+    mats.signEdgeMat.color.setHex(def.signTheme.edgeHex ?? 0x1e3a8a);
 
-    // Distinct classic school backpack vs astronaut boxy white space pack
+    // Distinct classic school backpack vs astronaut boxy white space pack & 3D chest module
     mats.backpackGroup.visible = isClassic;
     mats.astroPackGroup.visible = def.id === 'astronaut';
+    mats.astroChestGroup.visible = def.id === 'astronaut';
+    mats.astroStripesMeshes.forEach((m) => (m.visible = def.id === 'astronaut'));
+    mats.turquoiseStripesMeshes.forEach((m) => (m.visible = def.id === 'turquoise'));
+    mats.beachSandalMeshes.forEach((m) => (m.visible = def.id === 'beach'));
 
-    // Toggle 3D headwear & face accessories
+    // Toggle 3D headwear & face accessories (ponytail ONLY on classic!)
     mats.capGroup.visible = def.accessory === 'cap' || def.accessory === 'rich';
     mats.headbandGroup.visible = def.accessory === 'headband' || def.accessory === 'ninja';
     mats.headbandTailsGroup.visible = def.id === 'ninja';
@@ -1430,6 +1637,7 @@ export class AyalonRunnerEngine {
     mats.bibiHairGroup.visible = def.accessory === 'bibi';
     mats.hairTuftsGroup.visible =
       def.accessory !== 'ninja' && def.accessory !== 'astronaut' && def.accessory !== 'bibi';
+    mats.ponytailGroup.visible = isClassic;
   }
 
   public setSkinShowcase(active: boolean, skinId?: SkinId): void {
@@ -1516,7 +1724,7 @@ export class AyalonRunnerEngine {
     p.rightArm.rotation.z = -0.36;
     if (p.signPivot) {
       p.signPivot.rotation.x = 2.42;
-      p.signPivot.rotation.z = 0.24;
+      p.signPivot.rotation.z = 0.16;
     }
 
     const prevRT = this.renderer.getRenderTarget();
@@ -2088,6 +2296,7 @@ export class AyalonRunnerEngine {
     if (this.disposed) return;
     const width = Math.max(this.container.clientWidth, 1);
     const height = Math.max(this.container.clientHeight, 1);
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height);
     this.applyResponsiveCamera(width, height, false);
   }
@@ -2172,9 +2381,9 @@ export class AyalonRunnerEngine {
       if (p.rightForearm) p.rightForearm.rotation.x = -0.1;
       if (p.signPivot) {
         p.rightArm.rotation.x = -2.42 + Math.sin(this.animTime * 3.0) * 0.06;
-        p.rightArm.rotation.z = -0.32;
-        p.signPivot.rotation.x = 2.48;
-        p.signPivot.rotation.z = 0.24 + Math.sin(this.animTime * 2.8) * 0.05;
+        p.rightArm.rotation.z = -0.26;
+        p.signPivot.rotation.x = 2.46;
+        p.signPivot.rotation.z = 0.16 + Math.sin(this.animTime * 2.8) * 0.05;
       }
       p.root.position.set(0, 0, 0);
       p.root.rotation.y = Math.PI + Math.sin(this.animTime * 0.9) * 0.18;
@@ -2266,9 +2475,9 @@ export class AyalonRunnerEngine {
 
     if (this.previewMode) {
       const halfFovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
-      const camDist = 3.05 / Math.tan(halfFovRad);
-      _camPos.set(-0.16, 1.85, camDist);
-      _camTarget.set(-0.16, 0.88, 0);
+      const camDist = 3.25 / Math.tan(halfFovRad);
+      _camPos.set(-0.14, 1.92, camDist);
+      _camTarget.set(-0.14, 1.05, 0);
     } else if (this.phase === 'title') {
       const sway = Math.sin(this.animTime * 0.48) * 0.45;
       _camPos.set(sway, 4.35 + portraitPull * 0.35, 9.2 + portraitPull * 0.9);
@@ -2322,8 +2531,18 @@ export class AyalonRunnerEngine {
         }
         if (!isPlaying) continue;
 
-        o.z += effectiveSpeed * dt;
+        const isTransitVehicle = o.kind === 'bus' || o.kind === 'minibus' || o.kind === 'taxi';
+        const moveSpeed = isTransitVehicle ? effectiveSpeed + TRANSIT_DRIVE_SPEED : effectiveSpeed;
+        o.z += moveSpeed * dt;
         o.mesh.position.z = o.z;
+
+        if (isTransitVehicle && Array.isArray(o.mesh.userData.wheels)) {
+          const radius = typeof o.mesh.userData.wheelRadius === 'number' ? o.mesh.userData.wheelRadius : 0.38;
+          const spinDelta = (TRANSIT_DRIVE_SPEED * dt) / radius;
+          for (const wheel of o.mesh.userData.wheels as THREE.Object3D[]) {
+            wheel.rotation.x += spinDelta;
+          }
+        }
 
         if (o.z > 20) {
           o.active = false;
@@ -2456,6 +2675,12 @@ export class AyalonRunnerEngine {
           this.saveData = { ...this.saveData, unlockedSkins: [...this.ownedSkins] };
           saveGameData(this.saveData);
           this.onSaveChange?.(this.saveData);
+          // Re-render portrait now that the secret skin is revealed
+          const bibiIdx = RUNNER_SKINS.findIndex((s) => s.id === BIBI_SKIN_ID);
+          if (bibiIdx >= 0) {
+            delete this.portraits[BIBI_SKIN_ID];
+            this.portraitIndex = Math.min(this.portraitIndex, bibiIdx);
+          }
         }
       });
       if (eventState === 'start') {
@@ -2797,7 +3022,13 @@ export class AyalonRunnerEngine {
     this.ambientLife.dispose(this.scene);
     this.playerRig.shieldController?.dispose();
     this.particleMatShield.dispose();
+    this.secretSilhouetteMat.dispose();
+    this.secretTorsoFrontMat.dispose();
+    this.secretTorsoBackMat.dispose();
+    this.secretSignFaceMat.dispose();
 
+    this.envMapTex?.dispose();
+    this.envMapTex = null;
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);

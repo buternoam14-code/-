@@ -749,25 +749,31 @@ export function createMinibusMesh(): THREE.Group {
   const hubGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.34, 8);
   hubGeo.rotateZ(Math.PI / 2);
 
+  const wheelPivots: THREE.Group[] = [];
   for (const wx of [-HW + 0.08, HW - 0.08]) {
     for (const wz of [-1.52, 1.72]) {
       const arch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.56, 0.92), darkMat);
       arch.position.set(wx < 0 ? -HW + 0.03 : HW - 0.03, 0.54, wz);
       mini.add(arch);
 
+      const pivot = new THREE.Group();
+      pivot.position.set(wx, 0.38, wz);
+
       const w = new THREE.Mesh(wheelGeo, tireMat);
-      w.position.set(wx, 0.38, wz);
-      mini.add(w);
+      pivot.add(w);
 
       const rim = new THREE.Mesh(rimGeo, rimMat);
-      rim.position.set(wx, 0.38, wz);
-      mini.add(rim);
+      pivot.add(rim);
 
       const hub = new THREE.Mesh(hubGeo, darkMat);
-      hub.position.set(wx, 0.38, wz);
-      mini.add(hub);
+      pivot.add(hub);
+
+      mini.add(pivot);
+      wheelPivots.push(pivot);
     }
   }
+  mini.userData.wheels = wheelPivots;
+  mini.userData.wheelRadius = 0.38;
 
   // צל מגע רך מתחת למיניבוס
   const shadow = new THREE.Mesh(

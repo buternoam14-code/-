@@ -1018,6 +1018,7 @@ export function createIsraeliBusMesh(): THREE.Group {
   const hubGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.38, 6);
   hubGeo.rotateZ(Math.PI / 2);
 
+  const wheelPivots: THREE.Group[] = [];
   for (const wx of [-HW + 0.08, HW - 0.08]) {
     for (const wz of [-2.05, 2.02]) {
       // בית גלגל כהה משופע
@@ -1028,19 +1029,24 @@ export function createIsraeliBusMesh(): THREE.Group {
       arch.position.set(wx < 0 ? -HW + 0.03 : HW - 0.03, 0.58, wz);
       bus.add(arch);
 
+      const pivot = new THREE.Group();
+      pivot.position.set(wx, 0.45, wz);
+
       const wheel = new THREE.Mesh(wheelGeo, tireMat);
-      wheel.position.set(wx, 0.45, wz);
-      bus.add(wheel);
+      pivot.add(wheel);
 
       const rim = new THREE.Mesh(rimGeo, rimMat);
-      rim.position.set(wx, 0.45, wz);
-      bus.add(rim);
+      pivot.add(rim);
 
       const hub = new THREE.Mesh(hubGeo, darkTrimMat);
-      hub.position.set(wx, 0.45, wz);
-      bus.add(hub);
+      pivot.add(hub);
+
+      bus.add(pivot);
+      wheelPivots.push(pivot);
     }
   }
+  bus.userData.wheels = wheelPivots;
+  bus.userData.wheelRadius = 0.45;
 
   // צל מגע רך מתחת לאוטובוס
   const shadow = new THREE.Mesh(

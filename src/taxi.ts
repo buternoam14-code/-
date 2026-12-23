@@ -598,25 +598,31 @@ export function createTaxiMesh(): THREE.Group {
   const hubGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.29, 8);
   hubGeo.rotateZ(Math.PI / 2);
 
+  const wheelPivots: THREE.Group[] = [];
   for (const wx of [-HW + 0.06, HW - 0.06]) {
     for (const wz of [-1.26, 1.3]) {
       const arch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.48, 0.82), darkMat);
       arch.position.set(wx < 0 ? -HW + 0.02 : HW - 0.02, 0.48, wz);
       taxi.add(arch);
 
+      const pivot = new THREE.Group();
+      pivot.position.set(wx, 0.33, wz);
+
       const w = new THREE.Mesh(wheelGeo, tireMat);
-      w.position.set(wx, 0.33, wz);
-      taxi.add(w);
+      pivot.add(w);
 
       const rim = new THREE.Mesh(rimGeo, rimMat);
-      rim.position.set(wx, 0.33, wz);
-      taxi.add(rim);
+      pivot.add(rim);
 
       const hub = new THREE.Mesh(hubGeo, darkMat);
-      hub.position.set(wx, 0.33, wz);
-      taxi.add(hub);
+      pivot.add(hub);
+
+      taxi.add(pivot);
+      wheelPivots.push(pivot);
     }
   }
+  taxi.userData.wheels = wheelPivots;
+  taxi.userData.wheelRadius = 0.33;
 
   // צל מגע רך מתחת למונית
   const shadow = new THREE.Mesh(

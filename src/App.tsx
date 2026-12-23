@@ -3,7 +3,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Coffee,
   Crown,
   Gift,
   Lock,
@@ -31,22 +30,49 @@ import { CoffeeShopTab } from './components/CoffeeShopTab';
 import { DailyRewardsScreen } from './components/DailyRewardsScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { LoadingScreen } from './components/LoadingScreen';
+import { CoffeeIcon } from './components/CoffeeIcon';
 
 type TitleModal = 'none' | 'skins' | 'shop' | 'daily';
 
-function CoffeeCupIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
-  return <Coffee className={`${className} text-[#facc15]`} strokeWidth={2.5} aria-hidden="true" />;
+function CoffeeCupIcon({ className = 'h-5 w-4 shrink-0' }: { className?: string }) {
+  return <CoffeeIcon className={className} />;
 }
 
 function CharacterPortrait({
   skin,
   src,
   locked = false,
+  secretLocked = false,
 }: {
   skin: SkinDef;
   src?: string;
   locked?: boolean;
+  secretLocked?: boolean;
 }) {
+  if (secretLocked) {
+    return (
+      <div
+        className="relative flex w-full items-center justify-center overflow-hidden rounded-[12px] bg-[radial-gradient(circle_at_50%_42%,#334155_0%,#182032_52%,#0b0f19_100%)] ring-1 ring-white/15 shadow-[inset_0_2px_10px_rgba(255,255,255,0.08)]"
+        style={{ aspectRatio: '288 / 348' }}
+      >
+        {src ? (
+          <img
+            src={src}
+            alt="סודי"
+            draggable={false}
+            className="pointer-events-none h-full w-full object-contain select-none drop-shadow-[0_0_8px_rgba(255,255,255,0.18)]"
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-1.5 text-white">
+            <Lock className="h-5 w-5 text-white/75" />
+            <span className="font-display text-sm font-black tracking-tight text-white">
+              סודי
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="relative flex w-full items-center justify-center" style={{ aspectRatio: '288 / 348' }}>
       {src ? (
@@ -451,11 +477,11 @@ function AuthenticatedGame({ user }: { user: User }) {
                 <div
                   key={coffeePopKey}
                   dir="rtl"
-                  className={`flex items-center gap-1.5 rounded-full bg-[#1e2438]/78 px-4 py-1.5 text-white shadow-lg border border-white/15 backdrop-blur-xs ${
+                  className={`flex items-center gap-1.5 rounded-full bg-[#1e2438]/78 px-3.5 py-1.5 text-white shadow-lg border border-white/15 backdrop-blur-xs ${
                     coffeePopKey > 0 ? 'animate-coffee-pop' : ''
                   }`}
                 >
-                  <Coffee className="h-4 w-4 text-amber-300 shrink-0" aria-hidden="true" />
+                  <CoffeeIcon className="h-7 w-6 -my-1 shrink-0" />
                   <span className="font-display text-lg font-extrabold leading-none tabular-nums">
                     {hud.coffees}
                   </span>
@@ -772,7 +798,7 @@ function AuthenticatedGame({ user }: { user: User }) {
                 <div className="relative z-10 flex flex-col items-center">
                   {/* Selected Character Name & Glossy Status / Action Button */}
                   <h3 className="font-display text-[30px] font-black leading-none text-white drop-shadow-[0_3px_8px_rgba(0,0,0,0.85)]">
-                    {previewSkin.name}
+                    {!previewOwned && previewSkin.secret ? 'סודי' : previewSkin.name}
                   </h3>
 
                   <button
@@ -788,7 +814,7 @@ function AuthenticatedGame({ user }: { user: User }) {
                         : previewOwned
                           ? 'border border-[#96dbff]/80 bg-gradient-to-b from-[#55beff] via-[#1c92f4] to-[#0867d2] text-white shadow-[inset_0_2px_0_rgba(255,255,255,0.55),0_4px_0_#064491,0_8px_18px_rgba(14,165,233,0.35)] active:translate-y-0.5 hover:brightness-105 cursor-pointer'
                           : previewSkin.secret
-                            ? 'border border-amber-300/45 bg-gradient-to-b from-[#334155] to-[#1e293b] text-amber-200 shadow-[0_4px_0_#0f172a,0_8px_18px_rgba(0,0,0,0.42)] cursor-default'
+                            ? 'border border-white/25 bg-gradient-to-b from-[#161a24] to-[#080a0f] text-white/95 shadow-[0_4px_0_#030406,0_8px_18px_rgba(0,0,0,0.52)] cursor-default'
                             : 'border border-slate-300/45 bg-gradient-to-b from-[#7a8494] via-[#606a7a] to-[#4a5464] text-white shadow-[inset_0_2px_0_rgba(255,255,255,0.28),0_4px_0_#323a46,0_8px_18px_rgba(0,0,0,0.42)] active:translate-y-0.5 hover:brightness-105 cursor-pointer'
                     }`}
                   >
@@ -801,8 +827,8 @@ function AuthenticatedGame({ user }: { user: User }) {
                       <span>בחר</span>
                     ) : previewSkin.secret ? (
                       <>
-                        <Lock className="h-4 w-4 stroke-[2.5] text-amber-300 shrink-0" />
-                        <span className="text-[14px]">סודי • 1,000,000</span>
+                        <Lock className="h-4 w-4 stroke-[2.5] text-white/85 shrink-0" />
+                        <span className="text-[15px]">סודי</span>
                       </>
                     ) : (
                       <>
@@ -817,6 +843,7 @@ function AuthenticatedGame({ user }: { user: User }) {
                     {RUNNER_SKINS.map((skin) => {
                       const owned = hud.ownedSkins.includes(skin.id);
                       const selected = previewSkin.id === skin.id;
+                      const isSecretLocked = Boolean(skin.secret) && !owned;
                       return (
                         <button
                           key={skin.id}
@@ -829,8 +856,12 @@ function AuthenticatedGame({ user }: { user: User }) {
                             selected
                               ? owned
                                 ? 'border-2 border-[#b9a6ff] bg-[#2a3356]/85 shadow-[0_0_16px_rgba(148,125,255,0.68),inset_0_0_12px_rgba(167,139,250,0.22)]'
-                                : 'border-2 border-[#ffd447] bg-[#2d3247]/88 shadow-[0_0_16px_rgba(255,212,71,0.65),0_0_6px_rgba(148,125,255,0.45),inset_0_0_10px_rgba(255,212,71,0.16)]'
-                              : 'border border-slate-300/22 bg-[#192236]/74 hover:border-slate-200/40'
+                                : isSecretLocked
+                                  ? 'border-2 border-white/60 bg-[#0b0e16]/95 shadow-[0_0_14px_rgba(255,255,255,0.24)]'
+                                  : 'border-2 border-[#ffd447] bg-[#2d3247]/88 shadow-[0_0_16px_rgba(255,212,71,0.65),0_0_6px_rgba(148,125,255,0.45),inset_0_0_10px_rgba(255,212,71,0.16)]'
+                              : isSecretLocked
+                                ? 'border border-white/18 bg-[#0b0e16]/88 hover:border-white/35'
+                                : 'border border-slate-300/22 bg-[#192236]/74 hover:border-slate-200/40'
                           }`}
                         >
                           <div className="relative w-full">
@@ -838,6 +869,7 @@ function AuthenticatedGame({ user }: { user: User }) {
                               skin={skin}
                               src={skinPortraits[skin.id]}
                               locked={!owned && !selected}
+                              secretLocked={isSecretLocked}
                             />
                             {!owned && (
                               <span className="absolute bottom-0.5 left-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-white/25 bg-[#121929]/90 text-slate-200 shadow">
@@ -846,7 +878,7 @@ function AuthenticatedGame({ user }: { user: User }) {
                             )}
                           </div>
                           <span className="w-full truncate text-center font-display text-[11px] font-bold leading-tight text-white/95">
-                            {skin.name}
+                            {isSecretLocked ? 'סודי' : skin.name}
                           </span>
                         </button>
                       );
@@ -890,7 +922,7 @@ function AuthenticatedGame({ user }: { user: User }) {
                         >
                           <div className="flex flex-col items-center gap-0.5">
                             <span className="font-display text-[17px] font-extrabold leading-tight text-white text-center drop-shadow-[0_2px_3px_rgba(0,0,0,0.65)] whitespace-nowrap">
-                              {skin.name}
+                              {isSecretLocked ? 'סודי' : skin.name}
                             </span>
                             {skin.secret && owned && (
                               <span className="rounded-full bg-amber-400/20 px-2 py-0.5 font-display text-[10px] font-extrabold text-amber-300 border border-amber-300/35">
@@ -911,6 +943,7 @@ function AuthenticatedGame({ user }: { user: User }) {
                               skin={skin}
                               src={skinPortraits[skin.id]}
                               locked={isSecretLocked}
+                              secretLocked={isSecretLocked}
                             />
                           </button>
 
@@ -924,7 +957,7 @@ function AuthenticatedGame({ user }: { user: User }) {
                                 : owned
                                   ? 'border border-[#96dbff]/80 bg-gradient-to-b from-[#55beff] via-[#1c92f4] to-[#0867d2] text-white shadow-[inset_0_2px_0_rgba(255,255,255,0.55),0_3px_0_#064491] active:translate-y-0.5 hover:brightness-105 cursor-pointer'
                                   : isSecretLocked
-                                    ? 'border border-amber-300/40 bg-[#182235] text-amber-200 cursor-default'
+                                    ? 'border border-white/22 bg-[#080a10] text-white/90 cursor-default'
                                     : 'border border-[#fff5a8]/90 bg-gradient-to-b from-[#fff16a] via-[#ffd026] to-[#f4a100] text-[#1c1203] shadow-[inset_0_2px_0_rgba(255,255,255,0.72),0_3px_0_#b57100] active:translate-y-0.5 hover:brightness-105 cursor-pointer'
                             }`}
                           >
@@ -937,8 +970,8 @@ function AuthenticatedGame({ user }: { user: User }) {
                               <span>בחר</span>
                             ) : isSecretLocked ? (
                               <>
-                                <Lock className="h-3.5 w-3.5 text-amber-300 shrink-0" />
-                                <span className="text-[11px]">1,000,000 נק׳</span>
+                                <Lock className="h-3.5 w-3.5 text-white/85 shrink-0" />
+                                <span className="text-[12px]">סודי</span>
                               </>
                             ) : (
                               <>

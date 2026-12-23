@@ -39,68 +39,103 @@ function createNatatzTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** טקסטורת אספלט חמימה ועדינה המתאימה לאור שקיעה */
+/** טקסטורת אספלט 512x512 עשירה ועדינה המתאימה לאור שקיעה */
 function createAsphaltTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#474347';
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#454146';
+  ctx.fillRect(0, 0, 512, 512);
 
-  // גרעון אספלט עדין וקווים רכים של תנועה
-  for (let i = 0; i < 48; i++) {
-    const x = (i * 53) % 256;
-    const w = 10 + (i % 4) * 5;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(30, 28, 32, 0.14)' : 'rgba(92, 86, 88, 0.08)';
-    ctx.fillRect(x, 0, w, 256);
+  // פסי שחיקת צמיגים עדינים לכל רוחב 4 הנתיבים
+  for (let lane = 0; lane < 4; lane++) {
+    const center = (lane + 0.5) * 128;
+    for (const offset of [-26, 26]) {
+      const trackGrad = ctx.createLinearGradient(center + offset - 18, 0, center + offset + 18, 0);
+      trackGrad.addColorStop(0, 'rgba(20, 18, 22, 0)');
+      trackGrad.addColorStop(0.5, 'rgba(22, 20, 25, 0.22)');
+      trackGrad.addColorStop(1, 'rgba(20, 18, 22, 0)');
+      ctx.fillStyle = trackGrad;
+      ctx.fillRect(center + offset - 18, 0, 36, 512);
+    }
   }
-  for (let i = 0; i < 900; i++) {
-    const x = (i * 97 + 13) % 256;
-    const y = (i * 59 + 29) % 256;
-    const bright = i % 3 === 0 ? 'rgba(130, 122, 118, 0.12)' : 'rgba(20, 18, 22, 0.16)';
+
+  // וריאציות אורך עדינות של אספלט ושכבת שמן/חיכוך
+  for (let i = 0; i < 64; i++) {
+    const x = (i * 53) % 512;
+    const w = 12 + (i % 4) * 6;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(28, 26, 30, 0.12)' : 'rgba(98, 92, 96, 0.08)';
+    ctx.fillRect(x, 0, w, 512);
+  }
+
+  // גרעון אספלט מיקרו-חד
+  for (let i = 0; i < 4200; i++) {
+    const x = (i * 197 + 13) % 512;
+    const y = (i * 119 + 29) % 512;
+    const size = i % 7 === 0 ? 3 : 2;
+    const bright =
+      i % 4 === 0
+        ? 'rgba(146, 138, 132, 0.14)'
+        : i % 3 === 0
+          ? 'rgba(112, 106, 104, 0.11)'
+          : 'rgba(18, 16, 20, 0.18)';
     ctx.fillStyle = bright;
-    ctx.fillRect(x, y, 2, 2);
+    ctx.fillRect(x, y, size, size);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 2);
-  tex.anisotropy = 4;
+  tex.repeat.set(1, 2);
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
 }
 
-/** טקסטורת מדרכה מרוצפת עם קווי אריחים עדינים */
+/** טקסטורת מדרכה מרוצפת 512x512 עם פוגות ושינויי גוון טבעיים */
 function createSidewalkTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#cbbba5';
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 512, 512);
 
-  // גוון מעט שונה לכל אריח למראה טבעי
+  // גוון מעט שונה והבלטה עדינה לכל אריח
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 4; col++) {
-      const shade = ((row * 3 + col * 5) % 3) * 4;
-      ctx.fillStyle = `rgba(${200 + shade}, ${184 + shade}, ${160 + shade}, 0.45)`;
-      ctx.fillRect(col * 64 + 2, row * 64 + 2, 60, 60);
+      const shade = ((row * 3 + col * 5) % 4) * 4 - 4;
+      ctx.fillStyle = `rgba(${204 + shade}, ${188 + shade}, ${164 + shade}, 0.52)`;
+      ctx.fillRect(col * 128 + 4, row * 128 + 4, 120, 120);
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.18)';
+      ctx.fillRect(col * 128 + 4, row * 128 + 4, 120, 4);
+      ctx.fillRect(col * 128 + 4, row * 128 + 4, 4, 120);
+      ctx.fillStyle = 'rgba(92, 78, 62, 0.18)';
+      ctx.fillRect(col * 128 + 4, row * 128 + 120, 120, 4);
+      ctx.fillRect(col * 128 + 120, row * 128 + 4, 4, 120);
     }
   }
 
-  ctx.strokeStyle = 'rgba(110, 96, 80, 0.35)';
-  ctx.lineWidth = 3;
-  for (let i = 0; i <= 256; i += 64) {
+  // נקודות אבן זעירות למראה ריאליסטי
+  for (let i = 0; i < 1600; i++) {
+    const x = (i * 173 + 7) % 512;
+    const y = (i * 131 + 19) % 512;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(90, 76, 60, 0.1)' : 'rgba(255, 248, 236, 0.1)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  ctx.strokeStyle = 'rgba(96, 82, 66, 0.42)';
+  ctx.lineWidth = 4;
+  for (let i = 0; i <= 512; i += 128) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
-    ctx.lineTo(i, 256);
+    ctx.lineTo(i, 512);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(0, i);
-    ctx.lineTo(256, i);
+    ctx.lineTo(512, i);
     ctx.stroke();
   }
 
@@ -109,7 +144,7 @@ function createSidewalkTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 6);
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
 }
@@ -448,17 +483,19 @@ export class AyalonEnvironment {
     const mats: EnvMaterials = {
       asphalt: new THREE.MeshStandardMaterial({
         map: asphaltTex,
-        roughness: 0.94,
-        metalness: 0.04,
+        roughness: 0.78,
+        metalness: 0.08,
       }),
       whiteLine: new THREE.MeshBasicMaterial({
         color: 0xf1f5f9,
+        toneMapped: false,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       }),
       yellowLine: new THREE.MeshBasicMaterial({
         color: 0xfacc15,
+        toneMapped: false,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
@@ -467,18 +504,19 @@ export class AyalonEnvironment {
         map: natatzTex,
         transparent: true,
         depthWrite: false,
+        toneMapped: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
       }),
       sidewalk: new THREE.MeshStandardMaterial({
         map: sidewalkTex,
-        roughness: 0.88,
+        roughness: 0.84,
         metalness: 0.04,
       }),
       curb: new THREE.MeshStandardMaterial({
         color: 0xa69b8d,
-        roughness: 0.86,
+        roughness: 0.84,
         flatShading: true,
       }),
       soil: new THREE.MeshStandardMaterial({
@@ -487,23 +525,23 @@ export class AyalonEnvironment {
         flatShading: true,
       }),
       guardRail: new THREE.MeshStandardMaterial({
-        color: 0xbec5cf,
-        roughness: 0.42,
-        metalness: 0.52,
+        color: 0xc8d0da,
+        roughness: 0.3,
+        metalness: 0.72,
         flatShading: true,
       }),
       guardPost: new THREE.MeshStandardMaterial({
         color: 0x6b7280,
-        roughness: 0.58,
-        metalness: 0.4,
+        roughness: 0.48,
+        metalness: 0.52,
       }),
       lampPole: new THREE.MeshStandardMaterial({
-        color: 0x7b838e,
-        roughness: 0.5,
-        metalness: 0.42,
+        color: 0x808995,
+        roughness: 0.42,
+        metalness: 0.55,
         flatShading: true,
       }),
-      lampGlow: new THREE.MeshBasicMaterial({ color: 0xffe4a8 }),
+      lampGlow: new THREE.MeshBasicMaterial({ color: 0xffe4a8, toneMapped: false }),
       palmTrunk: new THREE.MeshStandardMaterial({
         color: 0x8d6346,
         roughness: 0.92,
@@ -560,15 +598,15 @@ export class AyalonEnvironment {
         color: 0x4b5563,
         roughness: 0.6,
       }),
-      windowLit: new THREE.MeshBasicMaterial({ color: 0xffd788 }),
+      windowLit: new THREE.MeshBasicMaterial({ color: 0xffd788, toneMapped: false }),
       windowDark: new THREE.MeshStandardMaterial({
         color: 0x3b495c,
-        roughness: 0.28,
-        metalness: 0.35,
+        roughness: 0.14,
+        metalness: 0.68,
       }),
       acUnit: new THREE.MeshStandardMaterial({
         color: 0xebe6de,
-        roughness: 0.65,
+        roughness: 0.6,
         flatShading: true,
       }),
       acFan: new THREE.MeshStandardMaterial({
@@ -577,14 +615,14 @@ export class AyalonEnvironment {
       }),
       boiler: new THREE.MeshStandardMaterial({
         color: 0xede7df,
-        roughness: 0.55,
-        metalness: 0.14,
+        roughness: 0.46,
+        metalness: 0.22,
         flatShading: true,
       }),
       solarPanel: new THREE.MeshStandardMaterial({
-        color: 0x2b3b52,
-        roughness: 0.26,
-        metalness: 0.55,
+        color: 0x253852,
+        roughness: 0.14,
+        metalness: 0.8,
       }),
       cloud: new THREE.MeshStandardMaterial({
         color: 0xf5d6bc,
@@ -633,12 +671,25 @@ export class AyalonEnvironment {
     );
 
     // תאורת שקיעה חמה-קרה רכה הצמודה ל-group כדי ש-dispose ינקה אותה
-    const hemi = new THREE.HemisphereLight(0xfde6c4, 0x3b4252, 1.15);
+    const hemi = new THREE.HemisphereLight(0xffe0b5, 0x2f3a52, 1.05);
     this.group.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xffc98f, 1.25);
-    sun.position.set(16, 19, -36);
+    const sun = new THREE.DirectionalLight(0xffcb8c, 1.75);
+    sun.position.set(16, 22, -28);
+    sun.target.position.set(0, 0, -14);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -16;
+    sun.shadow.camera.right = 16;
+    sun.shadow.camera.top = 28;
+    sun.shadow.camera.bottom = -22;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 95;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 3;
     this.group.add(sun);
+    this.group.add(sun.target);
 
     // קרקע בסיס רחבה מתחת לכביש ולבניינים שלא ייראה רווח ריק
     const baseGround = new THREE.Mesh(

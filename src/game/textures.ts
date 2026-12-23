@@ -24,6 +24,9 @@ export interface ProceduralTextures {
   sunsetSky: THREE.CanvasTexture;
   sign: THREE.CanvasTexture;
   skinSigns: Record<SkinId, THREE.CanvasTexture>;
+  secretSign: THREE.CanvasTexture;
+  secretTorsoFront: THREE.CanvasTexture;
+  secretTorsoBack: THREE.CanvasTexture;
   skinTorsoFront: Record<SkinId, THREE.CanvasTexture>;
   skinTorsoBack: Record<SkinId, THREE.CanvasTexture>;
   astroVisor: THREE.CanvasTexture;
@@ -137,8 +140,8 @@ function buildSignCanvas(theme: SignTheme): HTMLCanvasElement {
     sctx.strokeStyle = '#38bdf8';
     sctx.lineWidth = 5;
     sctx.strokeRect(36, 36, 440, 248);
-  } else {
-    // Crisp clean double-bordered sign matching user's SkinConfig snippet & turnaround sheets!
+  } else if (!theme.noBorder) {
+    // Crisp clean double-bordered sign matching turnaround sheets
     sctx.strokeStyle = theme.border;
     sctx.lineWidth = 18;
     sctx.strokeRect(18, 18, 476, 284);
@@ -150,15 +153,15 @@ function buildSignCanvas(theme: SignTheme): HTMLCanvasElement {
   sctx.textAlign = 'center';
   sctx.textBaseline = 'middle';
   sctx.fillStyle = theme.text;
-  sctx.font = 'bold 116px "Rubik", "Heebo", "Arial", sans-serif';
+  sctx.font = 'bold 122px "Rubik", "Heebo", "Arial", sans-serif';
   if (theme.isMetallic) {
-    sctx.shadowColor = 'rgba(255, 255, 255, 0.45)';
-    sctx.shadowBlur = 10;
+    sctx.shadowColor = 'rgba(224, 242, 254, 0.72)';
+    sctx.shadowBlur = 14;
   } else if (theme.isBeach) {
-    sctx.shadowColor = 'rgba(255, 255, 255, 0.65)';
+    sctx.shadowColor = 'rgba(255, 255, 255, 0.48)';
     sctx.shadowBlur = 6;
   }
-  sctx.fillText('רק ביבי', 256, 164);
+  sctx.fillText('רק ביבי', 256, 166);
   sctx.shadowBlur = 0;
 
   return signCanvas;
@@ -653,89 +656,95 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   ps.fillRect(0, 240, 512, 16);
   const playerShirt = track(finalizeColorTexture(psCanvas, maxAnisotropy));
 
-  // 6b3. Razor-sharp Flat Front Face Decal for Blocky Low-Poly Player (cheerful + shocked!)
+  // 6b3. Transparent vinyl-toy face decals matching the exact cute stylized faces in turnaround sheets 1 & 2!
   const makePlayerFrontFace = (shocked: boolean) => {
     const c = document.createElement('canvas');
     c.width = 256;
     c.height = 256;
     const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#f3c299';
-    ctx.fillRect(0, 0, 256, 256);
+    ctx.clearRect(0, 0, 256, 256);
 
     // Subtle soft warm cheek blush
-    for (const cx of [54, 202]) {
-      const ch = ctx.createRadialGradient(cx, 156, 4, cx, 156, 30);
-      ch.addColorStop(0, 'rgba(232, 118, 108, 0.24)');
-      ch.addColorStop(1, 'rgba(232, 118, 108, 0)');
+    for (const cx of [48, 208]) {
+      const ch = ctx.createRadialGradient(cx, 152, 4, cx, 152, 34);
+      ch.addColorStop(0, 'rgba(224, 98, 88, 0.32)');
+      ch.addColorStop(1, 'rgba(224, 98, 88, 0)');
       ctx.fillStyle = ch;
-      ctx.fillRect(cx - 34, 122, 68, 68);
+      ctx.fillRect(cx - 38, 114, 76, 76);
     }
 
-    // Eyebrows
-    ctx.strokeStyle = '#332016';
-    ctx.lineWidth = 11;
+    // Thick expressive dark-brown eyebrows matching turnaround sheets
+    ctx.strokeStyle = '#331d12';
+    ctx.lineWidth = 14;
     ctx.lineCap = 'round';
     ctx.beginPath();
     if (shocked) {
-      ctx.moveTo(54, 88);
-      ctx.quadraticCurveTo(78, 80, 102, 68);
-      ctx.moveTo(202, 88);
-      ctx.quadraticCurveTo(178, 80, 154, 68);
+      ctx.moveTo(48, 82);
+      ctx.quadraticCurveTo(76, 70, 102, 58);
+      ctx.moveTo(208, 82);
+      ctx.quadraticCurveTo(180, 70, 154, 58);
     } else {
-      ctx.moveTo(54, 78);
-      ctx.quadraticCurveTo(78, 64, 102, 74);
-      ctx.moveTo(154, 74);
-      ctx.quadraticCurveTo(178, 64, 202, 78);
+      ctx.moveTo(48, 76);
+      ctx.quadraticCurveTo(76, 58, 102, 72);
+      ctx.moveTo(154, 72);
+      ctx.quadraticCurveTo(180, 58, 208, 76);
     }
     ctx.stroke();
 
-    // Big glossy expressive eyes
-    for (const ex of [82, 174]) {
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.ellipse(ex, 116, 24, 25, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#2d1a10';
-      ctx.beginPath();
-      ctx.arc(ex, 118, 13.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#09090b';
-      ctx.beginPath();
-      ctx.arc(ex, 118, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-      // Catchlights
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(ex - 5, 111, 5, 0, Math.PI * 2);
-      ctx.arc(ex + 5, 124, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+    // Bold cute dark oval eyes (Pixar/vinyl-toy style from turnaround sheets — NO tiny googly white dots!)
+    for (const ex of [76, 180]) {
+      if (shocked) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(ex, 114, 24, 27, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1f120b';
+        ctx.beginPath();
+        ctx.ellipse(ex, 116, 13, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ex - 4, 108, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#1b110c';
+        ctx.beginPath();
+        ctx.ellipse(ex, 114, 17, 25, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Glossy specular eye catchlights
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ex - 5, 104, 5.5, 0, Math.PI * 2);
+        ctx.arc(ex + 4, 121, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     if (shocked) {
-      // Shocked open "D" mouth with white upper teeth
+      // Shocked open "O/D" mouth
       ctx.fillStyle = '#5c1414';
       ctx.beginPath();
-      ctx.roundRect(96, 174, 64, 42, [20, 20, 14, 14]);
+      ctx.roundRect(96, 174, 64, 44, [20, 20, 18, 18]);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(106, 178, 44, 10);
+      ctx.fillRect(108, 178, 40, 10);
       ctx.fillStyle = '#ef4444';
       ctx.beginPath();
-      ctx.ellipse(128, 206, 15, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(128, 206, 16, 8, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Cheerful wide energetic smile with white teeth & tongue
-      ctx.fillStyle = '#7f1d1d';
+      // Wide joyful cartoon open smile matching turnaround sheets 1 & 2
+      ctx.fillStyle = '#6d1c1c';
       ctx.beginPath();
-      ctx.arc(128, 176, 36, 0.08, Math.PI - 0.08);
+      ctx.arc(128, 168, 40, 0.14, Math.PI - 0.14);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#ef4444';
+      ctx.fillStyle = '#f2555a';
       ctx.beginPath();
-      ctx.ellipse(128, 202, 16, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(128, 198, 20, 9, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(98, 178, 60, 12);
+      ctx.fillRect(96, 172, 64, 10);
     }
     return track(finalizeColorTexture(c, maxAnisotropy));
   };
@@ -1225,9 +1234,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     return track(finalizeColorTexture(c, maxAnisotropy));
   };
 
-  // Helper to paint Hawaiian palm trees & pineapples on Beach shirt
+  // Helper to paint vivid Hawaiian palm trees & tropical yellow fronds on Beach shirt matching Sheet 1
   const drawHawaiianPrint = (ctx: CanvasRenderingContext2D, isFront: boolean) => {
-    ctx.fillStyle = '#38bdf8';
+    ctx.fillStyle = '#14b8a6';
     ctx.fillRect(0, 0, 256, 256);
 
     const drawPalm = (px: number, py: number, s: number) => {
@@ -1295,11 +1304,11 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       // Open white undershirt center panel & crisp shirt edges
       ctx.fillStyle = '#f8fafc';
       ctx.fillRect(92, 0, 72, 256);
-      ctx.fillStyle = '#0ea5e9';
+      ctx.fillStyle = '#0d9488';
       ctx.fillRect(84, 0, 10, 256);
       ctx.fillRect(162, 0, 10, 256);
       // Warm skin V-neck chest peek
-      ctx.fillStyle = '#f1c29b';
+      ctx.fillStyle = '#e8a276';
       ctx.beginPath();
       ctx.moveTo(96, 0);
       ctx.lineTo(160, 0);
@@ -1307,17 +1316,17 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       ctx.closePath();
       ctx.fill();
       // Shirt collar wings
-      ctx.fillStyle = '#0284c7';
+      ctx.fillStyle = '#0f766e';
       ctx.beginPath();
-      ctx.moveTo(64, 0);
+      ctx.moveTo(62, 0);
       ctx.lineTo(100, 0);
-      ctx.lineTo(88, 38);
+      ctx.lineTo(86, 40);
       ctx.closePath();
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(192, 0);
+      ctx.moveTo(194, 0);
       ctx.lineTo(156, 0);
-      ctx.lineTo(168, 38);
+      ctx.lineTo(170, 40);
       ctx.closePath();
       ctx.fill();
     }
@@ -1330,7 +1339,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       ctx.fillStyle = '#dc2626';
       ctx.fillRect(0, 0, 256, 256);
       // Bare skin shoulders/neck scoop
-      ctx.fillStyle = '#f1c29b';
+      ctx.fillStyle = '#e8a276';
       ctx.beginPath();
       ctx.ellipse(128, 0, 62, 48, 0, 0, Math.PI);
       ctx.fill();
@@ -1352,30 +1361,37 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       ctx.beginPath();
       ctx.ellipse(256, 44, 36, 70, 0, 0, Math.PI * 2);
       ctx.stroke();
+      // Small crisp white athletic badge on left chest matching Sheet 1
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(168, 78, 34, 14);
       // Subtle red bottom hem
       ctx.fillStyle = '#b91c1c';
       ctx.fillRect(0, 240, 256, 16);
     }),
     turquoise: makeTorsoCanvas((ctx) => {
-      ctx.fillStyle = '#14b8a6';
+      ctx.fillStyle = '#0ea5a0';
       ctx.fillRect(0, 0, 256, 256);
-      // Center dark-teal zipper line + thin white highlight
+      // Center dark-teal zipper line + thin silver highlight
       ctx.fillStyle = '#0f766e';
       ctx.fillRect(122, 0, 12, 256);
       ctx.fillStyle = '#e6fffa';
       ctx.fillRect(126, 0, 4, 256);
-      // Small yellow/green chest emblem matching turnaround sheet 1
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(166, 62, 34, 14);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(166, 56, 34, 6);
+      // Subtle slanted pocket seams
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(42, 168);
+      ctx.lineTo(88, 198);
+      ctx.moveTo(214, 168);
+      ctx.lineTo(168, 198);
+      ctx.stroke();
       // Bottom ribbed hem
-      ctx.fillStyle = '#0f766e';
+      ctx.fillStyle = '#0d9488';
       ctx.fillRect(0, 232, 256, 24);
-      // Crisp side white shoulder accents
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, 12, 180);
-      ctx.fillRect(244, 0, 12, 180);
+      // Crisp white side piping along outer edges
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 10, 224);
+      ctx.fillRect(246, 0, 10, 224);
     }),
     chef: makeTorsoCanvas((ctx) => {
       ctx.fillStyle = '#f8fafc';
@@ -1566,7 +1582,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     sporty: makeTorsoCanvas((ctx) => {
       ctx.fillStyle = '#dc2626';
       ctx.fillRect(0, 0, 256, 256);
-      ctx.fillStyle = '#f1c29b';
+      ctx.fillStyle = '#e8a276';
       ctx.beginPath();
       ctx.ellipse(128, 0, 56, 40, 0, 0, Math.PI);
       ctx.fill();
@@ -1589,12 +1605,14 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       ctx.stroke();
     }),
     turquoise: makeTorsoCanvas((ctx) => {
-      ctx.fillStyle = '#14b8a6';
+      ctx.fillStyle = '#0ea5a0';
       ctx.fillRect(0, 0, 256, 256);
-      // Clean white shoulder piping stripe across back
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 26, 256, 10);
-      ctx.fillStyle = '#0f766e';
+      // Clean white shoulder & side piping matching turnaround sheet 1 back view
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 22, 256, 9);
+      ctx.fillRect(0, 22, 10, 202);
+      ctx.fillRect(246, 22, 10, 202);
+      ctx.fillStyle = '#0d9488';
       ctx.fillRect(0, 232, 256, 24);
     }),
     chef: makeTorsoCanvas((ctx) => {
@@ -1622,20 +1640,24 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       ctx.stroke();
     }),
     rich: makeTorsoCanvas((ctx) => {
-      ctx.fillStyle = '#111827';
+      ctx.fillStyle = '#111318';
       ctx.fillRect(0, 0, 256, 256);
       ctx.fillStyle = '#eab308';
       ctx.fillRect(0, 0, 256, 12);
       ctx.fillRect(0, 224, 256, 14);
-      ctx.fillStyle = '#1e293b';
+      ctx.fillStyle = '#1c1f29';
       ctx.fillRect(28, 30, 200, 178);
     }),
     astronaut: makeTorsoCanvas((ctx) => {
       ctx.fillStyle = '#f8fafc';
       ctx.fillRect(0, 0, 256, 256);
-      ctx.fillStyle = '#f97316';
-      ctx.fillRect(0, 0, 256, 16);
-      ctx.fillRect(0, 220, 256, 18);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(18, 16, 220, 222);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(0, 0, 256, 14);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(0, 220, 256, 16);
     }),
     bibi: makeTorsoCanvas((ctx) => {
       ctx.fillStyle = '#1e293b';
@@ -1680,60 +1702,47 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   av.fill();
   const astroVisor = track(finalizeColorTexture(avCanvas, maxAnisotropy));
 
-  // Intense Ninja eyes peeking out of the dark hood slit matching turnaround sheet 2
+  // Intense Ninja eyes peeking out of the dark hood slit matching turnaround sheet 2 (transparent background!)
   const nfCanvas = document.createElement('canvas');
   nfCanvas.width = 256;
   nfCanvas.height = 256;
   const nf = nfCanvas.getContext('2d')!;
-  nf.fillStyle = '#18181b';
-  nf.fillRect(0, 0, 256, 256);
-  // Narrow horizontal warm skin eye slit
-  nf.fillStyle = '#f1c29b';
+  nf.clearRect(0, 0, 256, 256);
+  // Warm peach skin horizontal eye band
+  nf.fillStyle = '#e8a276';
   nf.beginPath();
-  nf.roundRect(14, 72, 228, 86, 20);
+  nf.roundRect(10, 74, 236, 84, 26);
   nf.fill();
   // Fierce dark angled brows
   nf.strokeStyle = '#18100c';
-  nf.lineWidth = 14;
+  nf.lineWidth = 16;
   nf.lineCap = 'round';
   nf.beginPath();
-  nf.moveTo(42, 86);
-  nf.lineTo(112, 108);
-  nf.moveTo(214, 86);
-  nf.lineTo(144, 108);
+  nf.moveTo(38, 86);
+  nf.lineTo(114, 110);
+  nf.moveTo(218, 86);
+  nf.lineTo(142, 110);
   nf.stroke();
-  // Focused sharp eyes
-  for (const ex of [82, 174]) {
-    nf.fillStyle = '#ffffff';
-    nf.beginPath();
-    nf.ellipse(ex, 122, 22, 16, 0, 0, Math.PI * 2);
-    nf.fill();
+  // Focused sharp dark eyes matching turnaround sheet 2
+  for (const ex of [78, 178]) {
     nf.fillStyle = '#18100c';
     nf.beginPath();
-    nf.arc(ex, 122, 11, 0, Math.PI * 2);
+    nf.ellipse(ex, 122, 16, 17, 0, 0, Math.PI * 2);
     nf.fill();
     nf.fillStyle = '#ffffff';
     nf.beginPath();
-    nf.arc(ex - 3, 118, 3.8, 0, Math.PI * 2);
+    nf.arc(ex - 4, 117, 4.2, 0, Math.PI * 2);
     nf.fill();
   }
   const ninjaFaceFront = track(finalizeColorTexture(nfCanvas, maxAnisotropy));
 
-  // Confident mature smiling face for secret Bibi skin matching turnaround sheet
+  // Confident mature smiling face for secret Bibi skin (transparent canvas edges!)
   const bfCanvas = document.createElement('canvas');
   bfCanvas.width = 256;
   bfCanvas.height = 256;
   const bf = bfCanvas.getContext('2d')!;
-  bf.fillStyle = '#e7b590';
-  bf.fillRect(0, 0, 256, 256);
-  // Subtle forehead & cheek warm shading
-  const bfGrad = bf.createRadialGradient(128, 118, 30, 128, 128, 150);
-  bfGrad.addColorStop(0, '#f3c6a5');
-  bfGrad.addColorStop(1, '#d9a17a');
-  bf.fillStyle = bfGrad;
-  bf.fillRect(0, 0, 256, 256);
-  // Subtle forehead lines for recognizable mature look
-  bf.strokeStyle = 'rgba(130, 78, 52, 0.25)';
+  bf.clearRect(0, 0, 256, 256);
+  bf.strokeStyle = 'rgba(120, 68, 42, 0.28)';
   bf.lineWidth = 3;
   bf.beginPath();
   bf.moveTo(76, 48);
@@ -1741,37 +1750,26 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   bf.moveTo(86, 62);
   bf.quadraticCurveTo(128, 57, 170, 62);
   bf.stroke();
-  // Distinct dark thick expressive eyebrows
   bf.strokeStyle = '#3b2f2f';
-  bf.lineWidth = 13;
+  bf.lineWidth = 14;
   bf.lineCap = 'round';
   bf.beginPath();
-  bf.moveTo(46, 92);
-  bf.quadraticCurveTo(78, 76, 108, 90);
-  bf.moveTo(148, 90);
-  bf.quadraticCurveTo(178, 76, 210, 92);
+  bf.moveTo(46, 86);
+  bf.quadraticCurveTo(78, 70, 108, 86);
+  bf.moveTo(148, 86);
+  bf.quadraticCurveTo(178, 70, 210, 86);
   bf.stroke();
-  // Warm focused eyes
   for (const ex of [78, 178]) {
-    bf.fillStyle = '#ffffff';
+    bf.fillStyle = '#1b110c';
     bf.beginPath();
-    bf.ellipse(ex, 118, 22, 15, 0, 0, Math.PI * 2);
-    bf.fill();
-    bf.fillStyle = '#3b302a';
-    bf.beginPath();
-    bf.arc(ex, 119, 10, 0, Math.PI * 2);
-    bf.fill();
-    bf.fillStyle = '#0f172a';
-    bf.beginPath();
-    bf.arc(ex, 119, 5.5, 0, Math.PI * 2);
+    bf.ellipse(ex, 116, 15, 20, 0, 0, Math.PI * 2);
     bf.fill();
     bf.fillStyle = '#ffffff';
     bf.beginPath();
-    bf.arc(ex - 3.5, 115, 3.2, 0, Math.PI * 2);
+    bf.arc(ex - 4, 108, 4.5, 0, Math.PI * 2);
     bf.fill();
   }
-  // Subtle smile laugh lines flanking nose & mouth
-  bf.strokeStyle = 'rgba(130, 78, 52, 0.34)';
+  bf.strokeStyle = 'rgba(120, 68, 42, 0.34)';
   bf.lineWidth = 4;
   bf.beginPath();
   bf.moveTo(82, 158);
@@ -1779,21 +1777,61 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   bf.moveTo(174, 158);
   bf.quadraticCurveTo(192, 180, 184, 200);
   bf.stroke();
-  // Confident wide closed smile
   bf.strokeStyle = '#7c3f2c';
-  bf.lineWidth = 8;
+  bf.lineWidth = 9;
   bf.lineCap = 'round';
   bf.beginPath();
-  bf.moveTo(82, 188);
-  bf.quadraticCurveTo(128, 216, 174, 188);
+  bf.moveTo(82, 186);
+  bf.quadraticCurveTo(128, 216, 174, 186);
   bf.stroke();
   const bibiFaceFront = track(finalizeColorTexture(bfCanvas, maxAnisotropy));
+
+  // Sleek pure-black secret silhouette sign & torso textures labeled "סודי"
+  const secretSignCanvas = document.createElement('canvas');
+  secretSignCanvas.width = 512;
+  secretSignCanvas.height = 320;
+  const ssg = secretSignCanvas.getContext('2d')!;
+  ssg.fillStyle = '#07090f';
+  ssg.fillRect(0, 0, 512, 320);
+  ssg.strokeStyle = 'rgba(255,255,255,0.22)';
+  ssg.lineWidth = 10;
+  ssg.strokeRect(18, 18, 476, 284);
+  ssg.strokeStyle = 'rgba(250,204,21,0.35)';
+  ssg.lineWidth = 3;
+  ssg.strokeRect(32, 32, 448, 256);
+  ssg.direction = 'rtl';
+  ssg.font = '900 132px "Heebo", "Rubik", system-ui, sans-serif';
+  ssg.textAlign = 'center';
+  ssg.textBaseline = 'middle';
+  ssg.fillStyle = '#f8fafc';
+  ssg.shadowColor = 'rgba(255,255,255,0.28)';
+  ssg.shadowBlur = 18;
+  ssg.fillText('סודי', 256, 166);
+  const secretSign = track(finalizeColorTexture(secretSignCanvas, maxAnisotropy));
+
+  const drawSecretTorso = (ctx: CanvasRenderingContext2D) => {
+    ctx.fillStyle = '#06080d';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.direction = 'rtl';
+    ctx.font = '900 80px "Heebo", "Rubik", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f8fafc';
+    ctx.shadowColor = 'rgba(255,255,255,0.22)';
+    ctx.shadowBlur = 10;
+    ctx.fillText('סודי', 128, 128);
+  };
+  const secretTorsoFront = makeTorsoCanvas(drawSecretTorso);
+  const secretTorsoBack = makeTorsoCanvas(drawSecretTorso);
 
   return {
     road,
     sunsetSky,
     sign,
     skinSigns,
+    secretSign,
+    secretTorsoFront,
+    secretTorsoBack,
     skinTorsoFront,
     skinTorsoBack,
     astroVisor,

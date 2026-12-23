@@ -28,6 +28,9 @@ export const BUS_LANE_WAVE_SPAWN_CHANCE = 0.95;
 /** מרווח מינימלי בין רכבי תחבורה עוקבים (16 מטר — בלי שיתנגשו אחד בשני) */
 export const MIN_TRANSIT_GAP_Z = 16;
 
+/** מהירות נסיעה זהה של אוטובוס, מיניבוס ומונית בנתיב הנת"צ (במטרים לשנייה, בנוסף למהירות הריצה) */
+export const TRANSIT_DRIVE_SPEED = 7.5;
+
 /** בוחר רכב תחבורה ציבורית אקראי לפי המשקלים (40% אוטובוס, 35% מיניבוס, 25% מונית) */
 export function pickTransitVehicle(): TransitVehicleType {
   const totalWeight = BUS_LANE_WEIGHTS.reduce((sum, item) => sum + item.weight, 0);
